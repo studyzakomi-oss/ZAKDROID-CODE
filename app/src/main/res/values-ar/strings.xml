@@ -44,7 +44,13 @@
     <string name="explorer_delete_folder_message">سيُحذف المجلد وكل ما فيه. لا يمكن التراجع عن ذلك.</string>
     <string name="explorer_delete_file_message">لا يمكن التراجع عن ذلك.</string>
     <string name="explorer_save_folder_first">احفظ الملفات المفتوحة في هذا المجلد أو أغلقها أولًا.</string>
-    <string name="explorer_access_lost">فُقد الوصول إلى هذا المجلد. افتحه مجددًا عبر \"فتح مجلد\".</string>
+    <string name="explorer_access_lost">لم يعد Android يسمح بالوصول إلى المجلد «%1$s». امنح الوصول مرة أخرى لإعادة فتحه مع علامات التبويب الخاصة به.</string>
+    <string name="explorer_regrant">منح الوصول</string>
+    <string name="menu_file">ملف</string>
+    <string name="menu_edit">تحرير</string>
+    <string name="menu_cut">قص</string>
+    <string name="menu_copy">نسخ</string>
+    <string name="menu_paste">لصق</string>
     <string name="explorer_forget">الإزالة من القائمة الأخيرة</string>
 
     <!-- Dialogs -->

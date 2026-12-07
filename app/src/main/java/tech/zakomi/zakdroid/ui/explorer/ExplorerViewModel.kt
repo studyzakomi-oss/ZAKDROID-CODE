@@ -49,7 +49,8 @@ data class ExplorerUiState(
 sealed interface ExplorerMessage {
     data class Error(val text: String) : ExplorerMessage
     data object SaveFolderFilesFirst : ExplorerMessage
-    data object AccessLost : ExplorerMessage
+    /** Android no longer grants access to [workspace]; the user can grant it again. */
+    data class AccessLost(val workspace: Workspace) : ExplorerMessage
 }
 
 @HiltViewModel
@@ -86,6 +87,10 @@ class ExplorerViewModel @Inject constructor(
             }
         }
         refreshProjects()
+        // Reopen the folder (and, through the editor, its tabs) that was open when the app was last closed.
+        viewModelScope.launch {
+            runCatching { session.restoreOnStart() }.getOrNull()?.let { _messages.send(ExplorerMessage.AccessLost(it)) }
+        }
     }
 
     fun refreshProjects() {
@@ -97,8 +102,8 @@ class ExplorerViewModel @Inject constructor(
     fun openWorkspace(workspace: Workspace) {
         viewModelScope.launch {
             if (!repository.hasAccess(workspace)) {
-                _messages.send(ExplorerMessage.AccessLost)
-                repository.forget(workspace)
+                // Keep it in the list (and its saved tabs): granting access again reopens it as it was.
+                _messages.send(ExplorerMessage.AccessLost(workspace))
                 return@launch
             }
             session.open(workspace)

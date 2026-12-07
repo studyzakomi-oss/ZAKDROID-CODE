@@ -11,6 +11,9 @@ interface RecentWorkspaceDao {
     @Query("SELECT * FROM recent_workspaces ORDER BY last_opened DESC LIMIT :limit")
     fun observeRecent(limit: Int = 20): Flow<List<RecentWorkspaceEntity>>
 
+    @Query("SELECT * FROM recent_workspaces ORDER BY last_opened DESC")
+    suspend fun recentOnce(): List<RecentWorkspaceEntity>
+
     @Upsert
     suspend fun upsert(entity: RecentWorkspaceEntity)
 

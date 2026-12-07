@@ -30,8 +30,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import tech.zakomi.zakdroid.ui.explorer.SafTree
+import tech.zakomi.zakdroid.ui.common.NameDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -162,6 +166,7 @@ fun WorkbenchScreen(
     val storedPanelHeight = (if (landscape) settings.panelHeightLandscapeDp else settings.panelHeightPortraitDp).toFloat()
     var runtimeSheet by rememberSaveable { mutableStateOf<Boolean?>(null) } // null = hidden, true = opened for a run
     var newProject by rememberSaveable { mutableStateOf(false) }
+    var newFileDialog by rememberSaveable { mutableStateOf(false) }
     // Closing several unsaved tabs at once asks about them one after another.
     val confirmClose = remember { mutableStateListOf<OpenTab>() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -201,18 +206,39 @@ fun WorkbenchScreen(
             }
         }
     }
+    // Remember each file's cursor and scroll (saved with the tabs), and save at once when the app is left.
+    LaunchedEffect(controller) {
+        controller.viewStateChanges.collect { editorVm.onViewStateChanged() }
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) editorVm.persistNow()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(remoteError) {
         if (remoteError != null) snackbar.showSnackbar(remoteError)
     }
     LaunchedEffect(Unit) {
         explorerVm.messages.collect { message ->
-            snackbar.showSnackbar(
-                when (message) {
-                    is ExplorerMessage.Error -> messages.explorerError(message.text)
-                    ExplorerMessage.SaveFolderFilesFirst -> messages.saveFolderFirst
-                    ExplorerMessage.AccessLost -> messages.accessLost
-                },
-            )
+            when (message) {
+                is ExplorerMessage.Error -> snackbar.showSnackbar(messages.explorerError(message.text))
+                ExplorerMessage.SaveFolderFilesFirst -> snackbar.showSnackbar(messages.saveFolderFirst)
+                // One message with a button that opens the folder picker at that folder to grant access again.
+                is ExplorerMessage.AccessLost -> {
+                    val result = snackbar.showSnackbar(
+                        messages.accessLost(message.workspace.name),
+                        actionLabel = messages.regrant,
+                        duration = SnackbarDuration.Indefinite,
+                        withDismissAction = true,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        runCatching { folderPicker.launch(SafTree.treeUriOf(message.workspace.root.key)) }
+                    }
+                }
+            }
         }
     }
 
@@ -300,6 +326,14 @@ fun WorkbenchScreen(
             ctrl && (event.keyCode == KeyEvent.KEYCODE_MINUS || event.keyCode == KeyEvent.KEYCODE_NUMPAD_SUBTRACT) && !inTerminal -> { zoom(-1); true }
             ctrl && (event.keyCode == KeyEvent.KEYCODE_0 || event.keyCode == KeyEvent.KEYCODE_NUMPAD_0) && !inTerminal -> { zoom(0); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_S -> { if (shift) editorVm.saveAll() else editorVm.saveActive(); true }
+            // Clipboard, select all, undo and redo go to the code editor only when it has focus:
+            // in the terminal Ctrl+C must still reach the program as an interrupt (^C).
+            ctrl && !alt && inEditor && event.keyCode == KeyEvent.KEYCODE_C -> { controller.copy(); true }
+            ctrl && !alt && inEditor && event.keyCode == KeyEvent.KEYCODE_X -> { controller.cut(); true }
+            ctrl && !alt && inEditor && event.keyCode == KeyEvent.KEYCODE_V -> { controller.paste(); true }
+            ctrl && !alt && inEditor && event.keyCode == KeyEvent.KEYCODE_A -> { controller.selectAll(); true }
+            ctrl && !alt && inEditor && event.keyCode == KeyEvent.KEYCODE_Z -> { if (shift) controller.redo() else controller.undo(); true }
+            ctrl && !alt && inEditor && event.keyCode == KeyEvent.KEYCODE_Y -> { controller.redo(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_F -> { controller.openSearch(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_W -> { activeKey?.let(editorVm::requestClose); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_TAB -> { if (shift) editorVm.previousTab() else editorVm.nextTab(); true }
@@ -315,6 +349,30 @@ fun WorkbenchScreen(
         activity?.shortcutHandler = { shortcutState.value(it) }
         onDispose { activity?.shortcutHandler = null }
     }
+
+    // ---- Menu bar (File, Edit) -------------------------------------------------------------
+    val hasWorkspace = explorer.workspace != null
+    val hasEditor = activeTab != null
+    val fileMenu = listOf(
+        MenuEntry(stringResource(R.string.explorer_new_file), enabled = hasWorkspace) { newFileDialog = true },
+        MenuEntry(stringResource(R.string.welcome_open_folder)) { folderPicker.launch(null) },
+        MenuEntry.Divider,
+        MenuEntry(stringResource(R.string.command_save), "Ctrl+S", activeTab?.dirty == true) { editorVm.saveActive() },
+        MenuEntry(stringResource(R.string.command_save_all), "Ctrl+Shift+S", tabs.any { it.dirty }) { editorVm.saveAll() },
+        MenuEntry.Divider,
+        MenuEntry(stringResource(R.string.command_close_editor), "Ctrl+W", hasEditor) { activeKey?.let(editorVm::requestClose) },
+    )
+    val editMenu = listOf(
+        MenuEntry(stringResource(R.string.command_undo), "Ctrl+Z", hasEditor) { controller.undo() },
+        MenuEntry(stringResource(R.string.command_redo), "Ctrl+Y", hasEditor) { controller.redo() },
+        MenuEntry.Divider,
+        MenuEntry(stringResource(R.string.menu_cut), "Ctrl+X", hasEditor) { controller.cut() },
+        MenuEntry(stringResource(R.string.menu_copy), "Ctrl+C", hasEditor) { controller.copy() },
+        MenuEntry(stringResource(R.string.menu_paste), "Ctrl+V", hasEditor) { controller.paste() },
+        MenuEntry.Divider,
+        MenuEntry(stringResource(R.string.command_find), "Ctrl+F", hasEditor) { controller.openSearch() },
+        MenuEntry(stringResource(R.string.command_replace), "Ctrl+H", hasEditor) { controller.openSearch(withReplace = true) },
+    )
 
     // ---- Layout ---------------------------------------------------------------------------
     val explorerPane = @Composable { modifier: Modifier ->
@@ -343,6 +401,8 @@ fun WorkbenchScreen(
 
     val workbench = @Composable {
         Column(Modifier.fillMaxSize()) {
+            MenuBar(file = fileMenu, edit = editMenu)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             Row(Modifier.weight(1f)) {
                 ActivityBar(
                     explorerSelected = sideOpen && sideView == SideView.Explorer,
@@ -480,6 +540,18 @@ fun WorkbenchScreen(
 
     // ---- Dialogs --------------------------------------------------------------------------
     runtimeSheet?.let { forRun -> RuntimeSheet(onDismiss = { runtimeSheet = null }, reasonIsRun = forRun) }
+    if (newFileDialog) {
+        val root = explorer.workspace?.root
+        NameDialog(
+            title = stringResource(R.string.explorer_new_file),
+            confirmLabel = stringResource(R.string.dialog_create),
+            onDismiss = { newFileDialog = false },
+            onConfirm = { name ->
+                newFileDialog = false
+                if (root != null) explorerVm.createFile(root, "", name) { row -> openFile(row.entry.ref, row.entry.name, row.relativePath) }
+            },
+        )
+    }
     if (newProject) {
         NewProjectDialog(
             onDismiss = { newProject = false },
@@ -629,7 +701,8 @@ private fun UnsavedChangesDialog(tab: OpenTab, onSave: () -> Unit, onDiscard: ()
 private class EventTexts(private val res: Resources) {
     val runNothing: String get() = res.getString(R.string.run_nothing)
     val saveFolderFirst: String get() = res.getString(R.string.explorer_save_folder_first)
-    val accessLost: String get() = res.getString(R.string.explorer_access_lost)
+    fun accessLost(folder: String) = res.getString(R.string.explorer_access_lost, folder)
+    val regrant: String get() = res.getString(R.string.explorer_regrant)
     fun runNotSupported(language: String) = res.getString(R.string.run_not_supported, language)
     fun fileMissing(name: String) = res.getString(R.string.editor_file_missing, name)
     fun saveFailed(name: String, detail: String) = res.getString(R.string.editor_save_failed, name, detail)

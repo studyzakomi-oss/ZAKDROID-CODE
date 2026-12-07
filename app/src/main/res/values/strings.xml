@@ -45,7 +45,13 @@
     <string name="explorer_delete_folder_message">The folder and everything in it will be deleted. This cannot be undone.</string>
     <string name="explorer_delete_file_message">This cannot be undone.</string>
     <string name="explorer_save_folder_first">Save or close the open files in this folder first.</string>
-    <string name="explorer_access_lost">Access to this folder was lost. Open it again with \"Open folder\".</string>
+    <string name="explorer_access_lost">Android no longer allows access to the folder \"%1$s\". Grant access again to reopen it with its tabs.</string>
+    <string name="explorer_regrant">Grant access</string>
+    <string name="menu_file">File</string>
+    <string name="menu_edit">Edit</string>
+    <string name="menu_cut">Cut</string>
+    <string name="menu_copy">Copy</string>
+    <string name="menu_paste">Paste</string>
     <string name="explorer_forget">Remove from recent</string>
 
     <!-- Dialogs -->

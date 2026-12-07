@@ -3,6 +3,7 @@ package tech.zakomi.zakdroid.core.workspace
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -51,7 +52,10 @@ class WorkspaceRepository @Inject constructor(
         }
     }
 
-    /** Builds a workspace for a folder picked with ACTION_OPEN_DOCUMENT_TREE and keeps access across reboots. */
+    /**
+     * Builds a workspace for a folder picked with ACTION_OPEN_DOCUMENT_TREE and keeps read and
+     * write access across restarts and reboots (persistable grant), so Android does not ask again.
+     */
     fun fromSafTree(treeUri: Uri, displayName: String): Workspace {
         context.contentResolver.takePersistableUriPermission(
             treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
@@ -59,13 +63,31 @@ class WorkspaceRepository @Inject constructor(
         return Workspace(displayName, SafFileSystem.rootDocument(treeUri), WorkspaceKind.Saf)
     }
 
-    /** True while the app still holds a persisted grant for this SAF workspace. */
+    /** True while the app still holds a persisted read and write grant for this SAF workspace. */
     fun hasAccess(workspace: Workspace): Boolean {
         if (workspace.kind == WorkspaceKind.Internal) return File((workspace.root as FileRef.Local).path).isDirectory
-        val key = workspace.root.key
-        return context.contentResolver.persistedUriPermissions.any { perm ->
-            perm.isWritePermission && key.startsWith(perm.uri.toString())
+        val granted = runCatching { context.contentResolver.persistedUriPermissions }.getOrDefault(emptyList())
+            .filter { it.isReadPermission && it.isWritePermission }
+            .map { it.uri.toString() }
+        return SessionRestore.safGrantCovers(granted, workspace.root.key)
+    }
+
+    // ---- The folder that was open when the app was last closed -----------------------------
+
+    private val sessionPrefs by lazy { context.getSharedPreferences("workspace_session", Context.MODE_PRIVATE) }
+
+    /** Key of the folder that is open now, or null after the user closed it. Reopened on the next start. */
+    var lastWorkspaceKey: String?
+        get() = sessionPrefs.getString(KEY_LAST, null)
+        set(value) = sessionPrefs.edit { if (value == null) remove(KEY_LAST) else putString(KEY_LAST, value) }
+
+    /** Decides what to reopen on start (see [SessionRestore.startup]). */
+    suspend fun startupRestore(): SessionRestore.Startup = withContext(io) {
+        val key = lastWorkspaceKey
+        val recent = recentDao.recentOnce().map {
+            Workspace(it.name, FileRef.fromKey(it.rootKey), WorkspaceKind.valueOf(it.kind), it.lastOpened)
         }
+        SessionRestore.startup(key, recent, ::hasAccess)
     }
 
     suspend fun createInternalProject(name: String, template: ProjectTemplate?): Workspace = withContext(io) {
@@ -86,4 +108,8 @@ class WorkspaceRepository @Inject constructor(
     suspend fun savedTabs(workspace: Workspace): List<OpenTabEntity> = tabDao.tabsFor(workspace.id)
 
     suspend fun saveTabs(workspace: Workspace, tabs: List<OpenTabEntity>) = tabDao.replaceAll(workspace.id, tabs)
+
+    private companion object {
+        const val KEY_LAST = "last_workspace"
+    }
 }

@@ -96,6 +96,8 @@ fun EditorArea(
         if (tabs.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().height(40.dp).background(colors.tabBar)) {
                 TabStrip(tabs, activeKey, viewModel, Modifier.weight(1f))
+                // Save, next to Run, while the file has unsaved changes (VS Code shows it in the title bar).
+                if (active != null && active.dirty) SaveAction(onSave = viewModel::saveActive)
                 if (run.visible && active != null) RunActions(run)
             }
         }
@@ -152,6 +154,24 @@ class RunButtonState(
     val onRunHere: () -> Unit = onRun,
     val onRunOnSecondScreen: (() -> Unit)? = null,
 )
+
+@Composable
+private fun SaveAction(onSave: () -> Unit) {
+    val colors = WorkbenchTheme
+    val label = stringResource(R.string.command_save)
+    Row(Modifier.fillMaxHeight().background(colors.tabBar), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(colors.border))
+        Box(
+            Modifier.size(40.dp).clickable(onClickLabel = label, onClick = onSave).semantics {
+                contentDescription = label
+                role = Role.Button
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Save, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

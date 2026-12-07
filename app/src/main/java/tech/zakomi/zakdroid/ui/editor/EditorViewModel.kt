@@ -48,6 +48,8 @@ import tech.zakomi.zakdroid.state.OpenTab
 import tech.zakomi.zakdroid.state.WorkspaceSession
 import tech.zakomi.zakdroid.terminal.ShellSpec
 import tech.zakomi.zakdroid.terminal.TerminalSessionManager
+import tech.zakomi.zakdroid.core.workspace.SessionRestore
+import tech.zakomi.zakdroid.editor.document.EditorViewState
 import tech.zakomi.zakdroid.remote.android.RemoteCoder
 import javax.inject.Inject
 
@@ -106,6 +108,8 @@ class EditorViewModel @Inject constructor(
     val events = _events.receiveAsFlow()
 
     private var restoredFor: String? = null
+    // While tabs are being reopened, nothing is saved: a partial list would overwrite the saved one.
+    private var restoring = false
     private var persistJob: Job? = null
     private val saveMutex = Mutex()
     private val recentlyClosed = ArrayDeque<ClosedTab>()
@@ -114,10 +118,16 @@ class EditorViewModel @Inject constructor(
         viewModelScope.launch {
             session.current.collect { ws ->
                 if (ws == null || ws.id != restoredFor) {
-                    documents.clear()
-                    recentlyClosed.clear()
-                    restoredFor = ws?.id
-                    if (ws != null) restoreTabs(ws)
+                    persistJob?.cancel()
+                    restoring = true
+                    try {
+                        documents.clear()
+                        recentlyClosed.clear()
+                        restoredFor = ws?.id
+                        if (ws != null) restoreTabs(ws)
+                    } finally {
+                        restoring = false
+                    }
                 }
             }
         }
@@ -165,7 +175,13 @@ class EditorViewModel @Inject constructor(
         return withContext(Dispatchers.Default) { SymbolOutline.of(tab.document.language, text) }
     }
 
-    private suspend fun openInternal(ref: FileRef, name: String, relativePath: String, activate: Boolean) {
+    private suspend fun openInternal(
+        ref: FileRef,
+        name: String,
+        relativePath: String,
+        activate: Boolean,
+        viewState: EditorViewState? = null,
+    ) {
         if (documents.find(ref.key) != null) {
             if (activate) documents.activate(ref.key)
             return
@@ -178,7 +194,10 @@ class EditorViewModel @Inject constructor(
                 return
             }
             when (val result = loader.load(entry)) {
-                is LoadResult.Loaded -> documents.add(result.document, relativePath, activate)
+                is LoadResult.Loaded -> {
+                    viewState?.let { result.document.viewState = it }
+                    documents.add(result.document, relativePath, activate)
+                }
                 is LoadResult.Failed -> _events.send(EditorEvent.OpenFailed(name, result.reason, result.message))
             }
         } finally {
@@ -350,21 +369,48 @@ class EditorViewModel @Inject constructor(
     }
 
     private suspend fun restoreTabs(workspace: Workspace) {
-        val saved = repository.savedTabs(workspace)
-        saved.forEach { openInternal(FileRef.fromKey(it.fileKey), it.name, it.relativePath, activate = it.isActive) }
-        if (documents.activeKey.value == null) documents.tabs.value.firstOrNull()?.let { documents.activate(it.key) }
+        val plan = SessionRestore.planTabs(runCatching { repository.savedTabs(workspace) }.getOrDefault(emptyList()))
+        // Same order as before; each file opens at its saved cursor and scroll position.
+        plan.tabs.forEach {
+            runCatching {
+                openInternal(
+                    FileRef.fromKey(it.fileKey), it.name, it.relativePath, activate = false,
+                    viewState = EditorViewState(it.cursorLine, it.cursorColumn, it.scrollY),
+                )
+            }
+        }
+        val active = plan.activeKey?.takeIf { documents.find(it) != null } ?: documents.tabs.value.firstOrNull()?.key
+        active?.let { documents.activate(it) }
+    }
+
+    /** The shown file's cursor or scroll moved: save it with the tabs (debounced). */
+    fun onViewStateChanged() = schedulePersist()
+
+    /** Saves the open tabs now (the app goes to the background and may be stopped). */
+    fun persistNow() {
+        if (restoring) return
+        val ws = session.current.value ?: return
+        persistJob?.cancel()
+        val entities = tabEntities(ws.id)
+        viewModelScope.launch { runCatching { repository.saveTabs(ws, entities) } }
+    }
+
+    private fun tabEntities(workspaceId: String): List<OpenTabEntity> {
+        val active = documents.activeKey.value
+        return documents.tabs.value.mapIndexed { i, tab ->
+            val state = tab.document.viewState
+            OpenTabEntity(workspaceId, tab.key, tab.name, tab.relativePath, i, tab.key == active, state.line, state.column, state.scrollY)
+        }
     }
 
     private fun schedulePersist() {
+        if (restoring) return
         val ws = session.current.value ?: return
         persistJob?.cancel()
         persistJob = viewModelScope.launch {
             delay(500)
-            val active = documents.activeKey.value
-            val entities = documents.tabs.value.mapIndexed { i, tab ->
-                OpenTabEntity(ws.id, tab.key, tab.name, tab.relativePath, i, tab.key == active, 0, 0)
-            }
-            repository.saveTabs(ws, entities)
+            if (restoring || session.current.value?.id != ws.id) return@launch
+            runCatching { repository.saveTabs(ws, tabEntities(ws.id)) }
         }
     }
 

@@ -5,6 +5,8 @@ Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md
 
 ## [Unreleased]
 ### Added
+- **Pick up where you left off:** on start the app reopens the last folder, its tabs in the same order, and the active file at the same cursor and scroll position. If Android revoked access to a folder, one message offers a "Grant access" button that opens the folder picker at that folder.
+- **Menu bar** (File: New File, Open Folder, Save, Save All, Close Editor; Edit: Undo, Redo, Cut, Copy, Paste, Find, Replace) and a **Save** button next to Run while the file has unsaved changes. With a hardware keyboard, Ctrl+C/X/V/A/Z/Y (and Ctrl+Shift+Z) work in the editor; in the terminal Ctrl+C still interrupts the program.
 - **Remote Control** (Settings → Remote Control; guide in `docs/REMOTE_CONTROL.md`): show a program's terminal on a second device, such as a tablet next to your phone. The program runs on the phone (the Coder); only its terminal travels, over TLS 1.3 on the local network. The second device turns on "Use this device as a Runner" and shows a QR code; the Coder scans it (or enters IP, port and code, then both screens compare five words). The Runner's keyboard types into the program and the terminal takes the Runner's size. Paired devices are remembered and can be removed. The Runner needs no toolchain. Run's arrow menu gains "Run on second screen", and the Command Palette gains Connect, Disconnect and Run on Second Screen.
 - **Focus Run**: the terminal Panel has a Maximize/Restore button (VS Code's "Maximize Panel Size"). The new setting "On Run: maximize the terminal" (on by default) opens the terminal at full height when you tap Run; Back, Restore or Ctrl+J returns to the editor while the program keeps running. The splitter height is remembered separately for portrait and landscape. New commands: Toggle Maximized Panel, Focus Terminal, Focus Editor.
 - VS Code essentials (milestone V1; full comparison in `docs/VSCODE_COMPARISON.md`):
@@ -22,6 +24,7 @@ Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md
 - **Run moved to the editor title bar**, at the end of the tab row as in VS Code. It shows only for files that can run (C, C++, Python), spins while a run is in progress, and a long-press stops the program. A small arrow next to it opens "Run on this device" (and "Run on second screen" when a Runner is connected). F5 and the Command Palette entry stay; the palette also gained "Stop Running Program". The Activity Bar no longer has a Run item.
 
 ### Fixed
+- Opened folders had to be picked again after a restart: the app never reopened the last folder, a folder whose access check failed was removed from Recent (and its grant released), and saving tabs during a slow restore could overwrite the saved list with a partial one. Cursor positions were saved as 0:0.
 - Closing a terminal tab that had never been shown could signal the app's own processes (O12).
 - Pressing Run twice quickly could start the program twice (O13).
 - Releases: when the signing secrets are set, the public download is the signed, non-debuggable release build, also for pre-releases; CI checks that it is not debuggable (O2). Owner steps in `docs/RELEASING.md`.

@@ -21,4 +21,6 @@ data class OpenTabEntity(
     @ColumnInfo(name = "is_active") val isActive: Boolean,
     @ColumnInfo(name = "cursor_line") val cursorLine: Int,
     @ColumnInfo(name = "cursor_column") val cursorColumn: Int,
+    /** Vertical scroll offset of the editor in pixels (added in schema version 2). */
+    @ColumnInfo(name = "scroll_y", defaultValue = "0") val scrollY: Int = 0,
 )

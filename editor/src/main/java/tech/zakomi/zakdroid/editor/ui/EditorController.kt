@@ -3,6 +3,7 @@ package tech.zakomi.zakdroid.editor.ui
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import tech.zakomi.zakdroid.editor.document.EditorViewState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import tech.zakomi.zakdroid.editor.commands.LineCommands
@@ -56,6 +57,46 @@ class EditorController {
         if (editor === view) editor = null
     }
 
+    /** The document shown in the view; its [EditorDocument.viewState] follows cursor and scroll. */
+    private var shown: EditorDocument? = null
+    private var restoring = false
+
+    private val _viewStateChanges = MutableStateFlow(0)
+
+    /** Increases whenever the shown document's cursor or scroll changed (to save it, debounced). */
+    val viewStateChanges: StateFlow<Int> = _viewStateChanges.asStateFlow()
+
+    internal fun recordViewState(e: CodeEditor) {
+        val document = shown ?: return
+        if (restoring || e.text !== document.content) return
+        val next = EditorViewState(e.cursor.leftLine, e.cursor.leftColumn, e.offsetY)
+        if (next != document.viewState) {
+            document.viewState = next
+            _viewStateChanges.value++
+        }
+    }
+
+    /** Puts the cursor and the scroll position back where the user left [document]. */
+    internal fun restoreViewState(e: CodeEditor, document: EditorDocument) {
+        shown = document
+        val state = document.viewState
+        if (state == EditorViewState()) return
+        restoring = true
+        val line = state.line.coerceIn(0, (e.lineCount - 1).coerceAtLeast(0))
+        val column = state.column.coerceIn(0, e.text.getColumnCount(line))
+        e.setSelection(line, column, false)
+        // The view has no size before its first layout; scroll once it has one.
+        e.post {
+            if (e.text === document.content) {
+                val y = state.scrollY.coerceIn(0, e.scrollMaxY.coerceAtLeast(0))
+                e.scroller.forceFinished(true)
+                e.scroller.startScroll(e.offsetX, y, 0, 0, 0)
+                e.invalidate()
+            }
+            restoring = false
+        }
+    }
+
     private class Reveal(val document: EditorDocument, val line: Int, val startColumn: Int, val endColumn: Int)
 
     private var pendingReveal: Reveal? = null
@@ -96,6 +137,18 @@ class EditorController {
     val hasFocus: Boolean get() = editor?.hasFocus() == true
 
     val lineCount: Int get() = editor?.lineCount ?: 0
+
+    fun cut() {
+        editor?.cutText()
+    }
+
+    fun copy() {
+        editor?.copyText()
+    }
+
+    fun paste() {
+        editor?.pasteText()
+    }
 
     fun selectAll() {
         editor?.selectAll()

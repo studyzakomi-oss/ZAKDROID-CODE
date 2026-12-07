@@ -1,11 +1,13 @@
 package tech.zakomi.zakdroid.core.data
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 
 @Database(
     entities = [RecentWorkspaceEntity::class, OpenTabEntity::class],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     exportSchema = true,
 )
 abstract class ZakdroidDatabase : RoomDatabase() {

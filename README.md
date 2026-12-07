@@ -44,7 +44,7 @@ Requirements / المتطلبات: Android 8.0+, arm64 (or x86_64), about 400 MB
   - Tablets get a Side Bar; phones get one pane, an Explorer drawer, and swipe on the path bar to switch tabs.
 - **Explorer:**
   - Internal projects (templates: *C Hello*, *C++ Hello*, *Python script*) and any folder opened with the Storage Access Framework.
-  - Create, rename, move and delete; recursive file-name search; recent folders; open tabs restored per folder.
+  - Create, rename, move and delete; recursive file-name search; recent folders; the last folder, its tabs (in order) and the cursor and scroll position of each file are restored on start.
 - **Editor** (sora-editor 0.24.7):
   - VS Code TextMate grammars for C, C++ and Python.
   - Bracket-pair highlight, auto-indent, auto-closing pairs, identifier completion.

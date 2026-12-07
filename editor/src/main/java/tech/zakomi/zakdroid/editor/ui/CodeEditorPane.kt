@@ -12,6 +12,7 @@ import androidx.core.content.res.ResourcesCompat
 import io.github.rosemoe.sora.event.ContentChangeEvent
 import io.github.rosemoe.sora.lang.Language
 import io.github.rosemoe.sora.event.PublishSearchResultEvent
+import io.github.rosemoe.sora.event.ScrollEvent
 import io.github.rosemoe.sora.event.SelectionChangeEvent
 import io.github.rosemoe.sora.langs.textmate.registry.ThemeRegistry
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -64,7 +65,9 @@ fun CodeEditorPane(
                     setCursorAnimationEnabled(true)
                     subscribeAlways<SelectionChangeEvent> { event ->
                         controller.onCursorMoved(event.left.line, event.left.column, event.right.index - event.left.index)
+                        controller.recordViewState(this)
                     }
+                    subscribeAlways<ScrollEvent> { controller.recordViewState(this) }
                     subscribeAlways<ContentChangeEvent> { controller.refreshHistory() }
                     subscribeAlways<PublishSearchResultEvent> { controller.onSearchResultPublished() }
                     controller.attach(this)
@@ -75,6 +78,7 @@ fun CodeEditorPane(
                     editor.searcher.stopSearch()
                     editor.setText(document.content, true, null)
                     editor.setEditorLanguage(languageFactory(document.language))
+                    controller.restoreViewState(editor, document)
                     controller.onCursorMoved(editor.cursor.leftLine, editor.cursor.leftColumn, editor.cursor.right - editor.cursor.left)
                     controller.refreshHistory()
                     controller.onDocumentShown(document)
