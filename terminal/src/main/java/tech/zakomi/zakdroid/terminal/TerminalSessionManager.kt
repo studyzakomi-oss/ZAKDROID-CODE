@@ -41,6 +41,9 @@ class TerminalSessionManager @Inject constructor(
     private val _activeId = MutableStateFlow<Int?>(null)
     val activeId: StateFlow<Int?> = _activeId.asStateFlow()
 
+    /** Remote Control: the Run session whose output is mirrored, and who receives it. */
+    private var mirrored: Pair<Int, MirrorListener>? = null
+
     /** The view currently showing a session; it receives screen updates. */
     internal var attachedView: TerminalView? = null
 
@@ -67,6 +70,7 @@ class TerminalSessionManager @Inject constructor(
     }
 
     fun close(id: Int) {
+        if (mirrored?.first == id) stopMirror()
         sessions.remove(id)?.let(::kill)
         _tabs.update { list -> list.filterNot { it.id == id } }
         if (_activeId.value == id) _activeId.value = _tabs.value.lastOrNull()?.id
@@ -90,6 +94,57 @@ class TerminalSessionManager @Inject constructor(
     fun stop(id: Int) {
         sessions[id]?.let(::kill)
     }
+
+    // ---- Remote Control mirroring (only Run sessions; main thread) ----------------------------
+
+    /** Receives the mirrored session's output and its end. */
+    interface MirrorListener {
+        fun onOutput(data: ByteArray, offset: Int, count: Int)
+        fun onExit(exitCode: Int)
+    }
+
+    /**
+     * Mirrors Run session [id] at [columns] x [rows]: its output goes to [listener] and its pty
+     * takes that size (the other device is the display). Starts the program if no view has
+     * shown it yet. Returns false for shells, finished or unknown sessions: an interactive
+     * shell is never mirrored. Replaces any previous mirror.
+     */
+    fun mirror(id: Int, columns: Int, rows: Int, listener: MirrorListener): Boolean {
+        val tab = _tabs.value.firstOrNull { it.id == id } ?: return false
+        val session = sessions[id] ?: return false
+        if (tab.kind != ShellSpec.Kind.Run || !tab.running) return false
+        stopMirror()
+        mirrored = id to listener
+        session.setOutputListener { data, offset, count -> listener.onOutput(data, offset, count) }
+        session.setSizeOverride(columns, rows)
+        return true
+    }
+
+    /** The mirrored display changed size. */
+    fun resizeMirror(columns: Int, rows: Int) {
+        val id = mirrored?.first ?: return
+        sessions[id]?.setSizeOverride(columns, rows)
+    }
+
+    /** Sends input typed on the mirroring display to the mirrored program. */
+    fun writeToMirror(data: ByteArray) {
+        val id = mirrored?.first ?: return
+        val session = sessions[id] ?: return
+        if (session.isRunning) session.write(data, 0, data.size)
+    }
+
+    /** Ends mirroring; the session's local view size applies again. */
+    fun stopMirror() {
+        val (id, _) = mirrored ?: return
+        mirrored = null
+        sessions[id]?.let {
+            it.setOutputListener(null)
+            it.clearSizeOverride()
+        }
+        attachedView?.let { view -> view.post { view.updateSize(); view.invalidate() } }
+    }
+
+    val mirroredId: Int? get() = mirrored?.first
 
     fun closeAll() {
         sessions.keys.toList().forEach(::close)
@@ -122,6 +177,10 @@ class TerminalSessionManager @Inject constructor(
             val id = idOf(finishedSession) ?: return
             val exit = finishedSession.exitStatus
             _tabs.update { list -> list.map { if (it.id == id) it.copy(running = false, exitCode = exit) else it } }
+            mirrored?.takeIf { it.first == id }?.let { (_, listener) ->
+                stopMirror()
+                listener.onExit(exit)
+            }
             updateKeepAlive()
             attachedView?.takeIf { it.currentSession === finishedSession }?.invalidate()
         }

@@ -54,7 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import tech.zakomi.zakdroid.BuildConfig
 import tech.zakomi.zakdroid.R
+import tech.zakomi.zakdroid.ui.remote.TrustedDeviceList
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.AutoSave
@@ -96,6 +98,7 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable (Padd
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenRemote: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     runtimeVm: RuntimeViewModel = hiltViewModel(),
 ) {
@@ -185,6 +188,22 @@ fun SettingsScreen(
                 }
                 SwitchRow(stringResource(R.string.settings_maximize_on_run), stringResource(R.string.settings_maximize_on_run_hint), settings.maximizeTerminalOnRun) { on ->
                     viewModel.update { it.copy(maximizeTerminalOnRun = on) }
+                }
+
+                if (BuildConfig.REMOTE_CONTROL) {
+                    Section(stringResource(R.string.settings_remote))
+                    SwitchRow(stringResource(R.string.settings_runner_mode), stringResource(R.string.settings_runner_mode_hint), settings.runnerMode) { on ->
+                        viewModel.update { it.copy(runnerMode = on) }
+                    }
+                    OutlinedButton(onClick = onOpenRemote, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(stringResource(R.string.remote_connect))
+                    }
+                    val runners by viewModel.remoteDevices.runners.peers.collectAsStateWithLifecycle()
+                    val coders by viewModel.remoteDevices.coders.peers.collectAsStateWithLifecycle()
+                    Text(stringResource(R.string.remote_trusted_runners), color = colors.textPrimary, style = MaterialTheme.typography.titleSmall)
+                    TrustedDeviceList(runners) { viewModel.remoteDevices.runners.forget(it.fingerprintHex) }
+                    Text(stringResource(R.string.remote_trusted_coders), color = colors.textPrimary, style = MaterialTheme.typography.titleSmall)
+                    TrustedDeviceList(coders) { viewModel.remoteDevices.coders.forget(it.fingerprintHex) }
                 }
 
                 Section(stringResource(R.string.background_title))

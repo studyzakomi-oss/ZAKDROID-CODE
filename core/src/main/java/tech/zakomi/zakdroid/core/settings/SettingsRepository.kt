@@ -44,6 +44,7 @@ class DataStoreSettingsRepository @Inject constructor(
             prefs[PANEL_HEIGHT_PORTRAIT] = next.panelHeightPortraitDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_STORED_PANEL_HEIGHT)
             prefs[PANEL_HEIGHT_LANDSCAPE] = next.panelHeightLandscapeDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_STORED_PANEL_HEIGHT)
             prefs[MAXIMIZE_ON_RUN] = next.maximizeTerminalOnRun
+            prefs[RUNNER_MODE] = next.runnerMode
         }
     }
 
@@ -63,6 +64,7 @@ class DataStoreSettingsRepository @Inject constructor(
         panelHeightPortraitDp = this[PANEL_HEIGHT_PORTRAIT] ?: AppSettings.DEFAULT_PANEL_HEIGHT_PORTRAIT,
         panelHeightLandscapeDp = this[PANEL_HEIGHT_LANDSCAPE] ?: AppSettings.DEFAULT_PANEL_HEIGHT_LANDSCAPE,
         maximizeTerminalOnRun = this[MAXIMIZE_ON_RUN] ?: true,
+        runnerMode = this[RUNNER_MODE] ?: false,
     )
 
     private companion object {
@@ -81,5 +83,6 @@ class DataStoreSettingsRepository @Inject constructor(
         val PANEL_HEIGHT_PORTRAIT = intPreferencesKey("panel.heightPortrait")
         val PANEL_HEIGHT_LANDSCAPE = intPreferencesKey("panel.heightLandscape")
         val MAXIMIZE_ON_RUN = booleanPreferencesKey("terminal.maximizeOnRun")
+        val RUNNER_MODE = booleanPreferencesKey("remote.runnerMode")
     }
 }

@@ -45,6 +45,8 @@ data class AppSettings(
     val panelHeightLandscapeDp: Int = DEFAULT_PANEL_HEIGHT_LANDSCAPE,
     /** "On Run: maximize the terminal": Run shows the terminal at full height (Focus Run). */
     val maximizeTerminalOnRun: Boolean = true,
+    /** Remote Control: this device shows another device's Run output full screen (off by default). */
+    val runnerMode: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_EDITOR_FONT_SIZE = 14

@@ -6,6 +6,7 @@
 :app ──► :editor ──► :core
   │ ──► :terminal ─► :core, :termux-terminal-view ─► :termux-terminal-emulator (JNI: libtermux.so)
   │ ──► :runtime ──► :core, :terminal
+  │ ──► :remote ───► :terminal          (never :runtime)
   └───► :core
 ```
 
@@ -15,7 +16,8 @@
 | `:editor` | `tech.zakomi.zakdroid.editor` | sora-editor in Compose (`CodeEditorPane`), `EditorController` (undo/redo, find/replace, cursor), `FindReplaceBar`, TextMate registry (`TextMateSetup`) with VS Code grammars and the "zakomi Dark" theme (Dark Modern token colors), `EditorDocument` + `DocumentLoader` (UTF-8, BOM, CRLF, binary detection, 8 MB limit) |
 | `:terminal` | `tech.zakomi.zakdroid.terminal` | `TerminalSessionManager` (sessions outlive the UI), `TerminalPane` (Termux `TerminalView` in Compose), `ExtraKeysRow` (Esc, Tab, sticky Ctrl/Alt, arrows, Home/End, PgUp/PgDn, symbols), `TerminalPalette` |
 | `:runtime` | `tech.zakomi.zakdroid.runtime` | `RuntimeManager` API, `RuntimeState`, `RunScript` (build + run + exit code + timing), `WorkspaceStager` (SAF → staging copy). Flavor `full`: PRoot + Alpine installer |
-| `:app` | `tech.zakomi.zakdroid` | Activity, branded splash, workbench UI, ViewModels, Settings, About |
+| `:remote` | `tech.zakomi.zakdroid.remote` | Remote Control: frame protocol, pairing (one-time token/code, fingerprints, words), TLS 1.3 endpoints for Runner and Coder, Android Keystore identity, trusted devices, mDNS discovery, `RemoteCoder` (mirrors Run sessions), `RunnerSession`. See `docs/REMOTE_CONTROL.md` |
+| `:app` | `tech.zakomi.zakdroid` | Activity, branded splash, workbench UI, ViewModels, Settings, About, Remote Control screens (`ui/remote`) |
 | `:termux-terminal-*` | `com.termux.*` | Vendored Apache-2.0 sources (see `third_party/termux/README.md`) |
 
 The modules `:lsp`, `:dap`, `:git` and `:plugins` are added in the phase that needs them. No empty placeholder modules exist.
@@ -82,6 +84,7 @@ Compose screen ──intent──► ViewModel ──► store/repository/manage
    - Python: `python3 -u`
    - No AddressSanitizer: it is poorly supported on musl.
 4. A new terminal tab runs the script through PRoot. It prints build time, run time and the exit code.
+5. If a Runner is connected (Remote Control) and the user did not pick "Run on this device", `RemoteCoder.mirror` sends that tab's terminal to the Runner before the program starts (`TerminalSessionManager.mirror`: output listener + size override on the Termux session).
 
 ## The local runtime (flavor `full`)
 

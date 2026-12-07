@@ -87,6 +87,10 @@ import tech.zakomi.zakdroid.ui.editor.EditorArea
 import tech.zakomi.zakdroid.ui.editor.EditorEvent
 import tech.zakomi.zakdroid.ui.editor.EditorViewModel
 import tech.zakomi.zakdroid.ui.editor.RunButtonState
+import tech.zakomi.zakdroid.ui.editor.RunPlace
+import tech.zakomi.zakdroid.remote.android.RemoteCoder
+import tech.zakomi.zakdroid.ui.remote.closeReasonText
+import tech.zakomi.zakdroid.BuildConfig
 import tech.zakomi.zakdroid.terminal.ShellSpec
 import tech.zakomi.zakdroid.ui.explorer.ExplorerMessage
 import tech.zakomi.zakdroid.ui.explorer.ExplorerPane
@@ -111,6 +115,7 @@ enum class SideView { Explorer, Search }
 fun WorkbenchScreen(
     settings: AppSettings,
     onOpenSettings: () -> Unit,
+    onOpenRemote: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     explorerVm: ExplorerViewModel = hiltViewModel(),
     searchVm: SearchViewModel = hiltViewModel(),
@@ -134,6 +139,10 @@ fun WorkbenchScreen(
     val activeKey by editorVm.activeKey.collectAsStateWithLifecycle()
     val loading by editorVm.loading.collectAsStateWithLifecycle()
     val running by editorVm.running.collectAsStateWithLifecycle()
+    val remote by editorVm.remoteState.collectAsStateWithLifecycle()
+    val runner = (remote as? RemoteCoder.State.Connected)?.runnerName
+    // A lost Runner connection is reported here too, not only on the Connect screen.
+    val remoteError = (remote as? RemoteCoder.State.Failed)?.let { closeReasonText(it.reason) }
     val runtime by runtimeVm.state.collectAsStateWithLifecycle()
     val cursor by controller.cursor.collectAsState()
     val terminalTabs by terminalVm.tabs.collectAsStateWithLifecycle()
@@ -184,8 +193,16 @@ fun WorkbenchScreen(
                     panelVisible = true
                     if (settings.maximizeTerminalOnRun) panelMaximized = true
                 }
+                // The terminal is on the second screen; the editor stays in view here.
+                is EditorEvent.RunStartedOnRunner -> {
+                    panelVisible = true
+                    snackbar.showSnackbar(messages.runStartedOnRunner(event.runnerName))
+                }
             }
         }
+    }
+    LaunchedEffect(remoteError) {
+        if (remoteError != null) snackbar.showSnackbar(remoteError)
     }
     LaunchedEffect(Unit) {
         explorerVm.messages.collect { message ->
@@ -357,8 +374,14 @@ fun WorkbenchScreen(
                             run = RunButtonState(
                                 visible = activeTab?.let(editorVm::canRun) == true,
                                 busy = running || terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running },
-                                onRun = editorVm::runActive,
+                                onRun = { editorVm.runActive() },
                                 onStop = editorVm::stopRunning,
+                                onRunHere = { editorVm.runActive(RunPlace.ThisDevice) },
+                                onRunOnSecondScreen = if (BuildConfig.REMOTE_CONTROL && runner != null) {
+                                    { editorVm.runActive(RunPlace.SecondScreen) }
+                                } else {
+                                    null
+                                },
                             ),
                             actions = EditorActions(
                                 onGoToLine = { quickPick = QuickPickMode.Line },
@@ -495,6 +518,7 @@ fun WorkbenchScreen(
             command(R.string.command_save, "Ctrl+S", activeTab?.dirty == true) { editorVm.saveActive() },
             command(R.string.command_save_all, "Ctrl+Shift+S", tabs.any { it.dirty }) { editorVm.saveAll() },
             command(R.string.command_run, "F5") { editorVm.runActive() },
+            command(R.string.command_run_on_second_screen, enabled = runner != null) { editorVm.runActive(RunPlace.SecondScreen) },
             command(R.string.command_stop_run, enabled = terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running }) { editorVm.stopRunning() },
             command(R.string.command_toggle_comment, "Ctrl+/", canComment) { lineCommand(LineCommand.ToggleComment) },
             command(R.string.command_duplicate_line, "Shift+Alt+↓", hasFile) { lineCommand(LineCommand.DuplicateDown) },
@@ -533,6 +557,8 @@ fun WorkbenchScreen(
             command(R.string.explorer_close_folder, enabled = explorer.workspace != null) { explorerVm.closeWorkspace() },
             command(R.string.command_toolchain) { runtimeSheet = false },
             command(R.string.command_open_settings, "Ctrl+,") { onOpenSettings() },
+            command(R.string.command_connect_runner) { onOpenRemote() },
+            command(R.string.command_disconnect_runner, enabled = runner != null) { editorVm.disconnectRunner() },
         )
         // key: reopening in another mode (a command such as "Go to line") starts with that mode's prefix.
         androidx.compose.runtime.key(mode) {
@@ -608,6 +634,7 @@ private class EventTexts(private val res: Resources) {
     fun fileMissing(name: String) = res.getString(R.string.editor_file_missing, name)
     fun saveFailed(name: String, detail: String) = res.getString(R.string.editor_save_failed, name, detail)
     fun runFailed(name: String, detail: String) = res.getString(R.string.run_failed, name, detail)
+    fun runStartedOnRunner(runner: String) = res.getString(R.string.run_started_on_runner, runner)
     fun explorerError(detail: String) = res.getString(R.string.explorer_error, detail)
     fun openFailed(name: String, reason: LoadResult.Reason, detail: String) = when (reason) {
         LoadResult.Reason.TooLarge -> res.getString(R.string.editor_open_too_large, name, (DocumentLoader.MAX_FILE_BYTES / (1024 * 1024)).toInt())

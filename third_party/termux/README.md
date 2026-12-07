@@ -26,4 +26,13 @@ exact upstream sources keeps builds reproducible.
 - `-Werror` removed from the JNI C flags (newer NDK clang adds warnings that
   upstream's pinned NDK 22 did not have). The C source is unchanged.
 
-The Java and C sources are byte-for-byte identical to upstream.
+- `terminal-emulator/src/main/java/com/termux/terminal/TerminalSession.java`:
+  a small hook for zakdroid-code's Remote Control, every change marked
+  `// zakdroid:`. It adds an output listener (a copy of the bytes the process
+  writes), a size override (the pty takes the second screen's size), and a
+  display-only session without a process (the Runner's screen, fed with
+  received bytes; typed keys go to a listener). `finishIfRunning()` no longer
+  signals pid 0 when the process was never started. Upstream behaviour is
+  unchanged when the hook is not used.
+
+All other Java and C sources are byte-for-byte identical to upstream.

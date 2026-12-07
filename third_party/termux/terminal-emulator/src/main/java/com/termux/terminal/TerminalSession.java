@@ -79,6 +79,39 @@ public final class TerminalSession extends TerminalOutput {
 
     private static final String LOG_TAG = "TerminalSession";
 
+    // zakdroid: begin remote-mirroring hook (third_party/termux/README.md, "Local modifications").
+    // A Run session can (a) copy its output to a listener, (b) take input from outside through the
+    // public write(...) methods, and (c) be resized from outside with setSizeOverride(...).
+    // A display-only session (createDisplayOnly) has no process: it shows bytes received from
+    // elsewhere (Remote Control's Runner) and hands typed input to an InputListener.
+
+    /** zakdroid: receives a copy of every byte the process writes, on the main thread. */
+    public interface OutputListener {
+        void onOutput(byte[] data, int offset, int count);
+    }
+
+    /** zakdroid: receives the input typed into a display-only session, on the main thread. */
+    public interface InputListener {
+        void onInput(byte[] data, int offset, int count);
+    }
+
+    /** zakdroid: told the size of a display-only session whenever its view resizes it. */
+    public interface SizeListener {
+        void onSizeChanged(int columns, int rows);
+    }
+
+    private OutputListener mOutputListener; // zakdroid
+    private final boolean mDisplayOnly; // zakdroid
+    private InputListener mInputListener; // zakdroid
+    private SizeListener mSizeListener; // zakdroid
+    /** zakdroid: size forced from outside; 0 = follow the view. */
+    private int mOverrideColumns, mOverrideRows;
+    /** zakdroid: the last size the view asked for, restored by clearSizeOverride(). */
+    private int mViewColumns, mViewRows, mCellWidthPixels, mCellHeightPixels;
+    /** zakdroid: output that reached a display-only session before it had a size. */
+    private final java.io.ByteArrayOutputStream mPendingDisplayOutput = new java.io.ByteArrayOutputStream();
+    // zakdroid: end
+
     public TerminalSession(String shellPath, String cwd, String[] args, String[] env, Integer transcriptRows, TerminalSessionClient client) {
         this.mShellPath = shellPath;
         this.mCwd = cwd;
@@ -86,6 +119,79 @@ public final class TerminalSession extends TerminalOutput {
         this.mEnv = env;
         this.mTranscriptRows = transcriptRows;
         this.mClient = client;
+        this.mDisplayOnly = false; // zakdroid
+    }
+
+    /** zakdroid: constructor of a display-only session, see {@link #createDisplayOnly}. */
+    private TerminalSession(Integer transcriptRows, TerminalSessionClient client, InputListener input, SizeListener size) {
+        this.mShellPath = null;
+        this.mCwd = null;
+        this.mArgs = null;
+        this.mEnv = null;
+        this.mTranscriptRows = transcriptRows;
+        this.mClient = client;
+        this.mDisplayOnly = true;
+        this.mInputListener = input;
+        this.mSizeListener = size;
+    }
+
+    /**
+     * zakdroid: a session without a process. It shows the bytes given to {@link #appendDisplayOutput},
+     * sends typed input to {@code input}, and reports every size its view gives it to {@code size}.
+     * It never starts a shell.
+     */
+    public static TerminalSession createDisplayOnly(Integer transcriptRows, TerminalSessionClient client, InputListener input, SizeListener size) {
+        return new TerminalSession(transcriptRows, client, input, size);
+    }
+
+    /** zakdroid: true for sessions made by {@link #createDisplayOnly}. */
+    public boolean isDisplayOnly() {
+        return mDisplayOnly;
+    }
+
+    /** zakdroid: feeds bytes to a display-only session's emulator. Main thread only. */
+    public void appendDisplayOutput(byte[] data, int offset, int count) {
+        if (!mDisplayOnly || count <= 0) return;
+        if (mEmulator == null) {
+            mPendingDisplayOutput.write(data, offset, count);
+            return;
+        }
+        if (offset == 0) {
+            mEmulator.append(data, count);
+        } else {
+            byte[] copy = new byte[count];
+            System.arraycopy(data, offset, copy, 0, count);
+            mEmulator.append(copy, count);
+        }
+        notifyScreenUpdate();
+    }
+
+    /** zakdroid: copy every byte the process writes to {@code listener} (null to stop). Main thread. */
+    public void setOutputListener(OutputListener listener) {
+        mOutputListener = listener;
+    }
+
+    /**
+     * zakdroid: forces the terminal size (another device is the display). Starts the process if no
+     * view has given the session a size yet. Pass 0 columns to go back to the view's size.
+     */
+    public void setSizeOverride(int columns, int rows) {
+        if (columns <= 0 || rows <= 0) {
+            clearSizeOverride();
+            return;
+        }
+        mOverrideColumns = columns;
+        mOverrideRows = rows;
+        applySize(columns, rows, Math.max(1, mCellWidthPixels), Math.max(1, mCellHeightPixels));
+    }
+
+    /** zakdroid: ends {@link #setSizeOverride}; the size the view last asked for applies again. */
+    public void clearSizeOverride() {
+        mOverrideColumns = 0;
+        mOverrideRows = 0;
+        if (mEmulator != null && mViewColumns > 0 && mViewRows > 0) {
+            applySize(mViewColumns, mViewRows, mCellWidthPixels, mCellHeightPixels);
+        }
     }
 
     /**
@@ -101,6 +207,34 @@ public final class TerminalSession extends TerminalOutput {
 
     /** Inform the attached pty of the new size and reflow or initialize the emulator. */
     public void updateSize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
+        // zakdroid: remember the view's size, and keep a size forced from outside.
+        mViewColumns = columns;
+        mViewRows = rows;
+        mCellWidthPixels = cellWidthPixels;
+        mCellHeightPixels = cellHeightPixels;
+        if (mOverrideColumns > 0) {
+            columns = mOverrideColumns;
+            rows = mOverrideRows;
+        }
+        applySize(columns, rows, cellWidthPixels, cellHeightPixels);
+    }
+
+    /** zakdroid: the original body of updateSize(), plus display-only sessions. */
+    private void applySize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
+        if (mDisplayOnly) {
+            if (mEmulator == null) {
+                mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels, mTranscriptRows, mClient);
+                if (mPendingDisplayOutput.size() > 0) {
+                    byte[] pending = mPendingDisplayOutput.toByteArray();
+                    mPendingDisplayOutput.reset();
+                    mEmulator.append(pending, pending.length);
+                }
+            } else {
+                mEmulator.resize(columns, rows, cellWidthPixels, cellHeightPixels);
+            }
+            if (mSizeListener != null) mSizeListener.onSizeChanged(columns, rows);
+            return;
+        }
         if (mEmulator == null) {
             initializeEmulator(columns, rows, cellWidthPixels, cellHeightPixels);
         } else {
@@ -175,6 +309,11 @@ public final class TerminalSession extends TerminalOutput {
     /** Write data to the shell process. */
     @Override
     public void write(byte[] data, int offset, int count) {
+        // zakdroid: a display-only session hands its input to the listener.
+        if (mDisplayOnly) {
+            if (mInputListener != null) mInputListener.onInput(data, offset, count);
+            return;
+        }
         if (mShellPid > 0) mTerminalToProcessIOQueue.write(data, offset, count);
     }
 
@@ -232,7 +371,8 @@ public final class TerminalSession extends TerminalOutput {
 
     /** Finish this terminal session by sending SIGKILL to the shell. */
     public void finishIfRunning() {
-        if (isRunning()) {
+        // zakdroid: pid 0 means "not started" (or display-only); kill(0, ...) would signal our own process group.
+        if (isRunning() && mShellPid > 0) {
             try {
                 Os.kill(mShellPid, OsConstants.SIGKILL);
             } catch (ErrnoException e) {
@@ -343,6 +483,8 @@ public final class TerminalSession extends TerminalOutput {
             if (bytesRead > 0) {
                 mEmulator.append(mReceiveBuffer, bytesRead);
                 notifyScreenUpdate();
+                // zakdroid: mirror the program's output (Remote Control).
+                if (mOutputListener != null) mOutputListener.onOutput(mReceiveBuffer, 0, bytesRead);
             }
 
             if (msg.what == MSG_PROCESS_EXITED) {

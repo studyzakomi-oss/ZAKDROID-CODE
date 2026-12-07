@@ -48,6 +48,7 @@ import tech.zakomi.zakdroid.state.OpenTab
 import tech.zakomi.zakdroid.state.WorkspaceSession
 import tech.zakomi.zakdroid.terminal.ShellSpec
 import tech.zakomi.zakdroid.terminal.TerminalSessionManager
+import tech.zakomi.zakdroid.remote.android.RemoteCoder
 import javax.inject.Inject
 
 sealed interface EditorEvent {
@@ -61,12 +62,18 @@ sealed interface EditorEvent {
     data class UnsupportedRun(val language: EditorLanguage) : EditorEvent
     data object RunStarted : EditorEvent
 
+    /** The program runs here and its terminal is shown on the connected Runner (Remote Control). */
+    data class RunStartedOnRunner(val runnerName: String) : EditorEvent
+
     /** Show a 0-based position of an open file (Quick Open, search result, symbol). */
     data class Reveal(val key: String, val line: Int, val startColumn: Int, val endColumn: Int) : EditorEvent
 }
 
 /** A closed tab that "Reopen closed editor" can bring back. */
 private data class ClosedTab(val ref: FileRef, val name: String, val relativePath: String)
+
+/** Where Run shows the program's terminal. */
+enum class RunPlace { Default, ThisDevice, SecondScreen }
 
 @HiltViewModel
 class EditorViewModel @Inject constructor(
@@ -78,6 +85,7 @@ class EditorViewModel @Inject constructor(
     private val runtime: RuntimeManager,
     private val stager: WorkspaceStager,
     private val terminals: TerminalSessionManager,
+    private val remote: RemoteCoder,
     settingsRepository: SettingsRepository,
     val textMate: TextMateSetup,
 ) : ViewModel() {
@@ -290,8 +298,16 @@ class EditorViewModel @Inject constructor(
         terminals.tabs.value.filter { it.kind == ShellSpec.Kind.Run && it.running }.forEach { terminals.stop(it.id) }
     }
 
-    /** Saves all files, then builds and runs the active file in a new terminal tab. */
-    fun runActive() {
+    /** Connected Runner (Remote Control), if any. */
+    val remoteState: StateFlow<RemoteCoder.State> = remote.state
+
+    fun disconnectRunner() = remote.disconnect()
+
+    /**
+     * Saves all files, then builds and runs the active file in a new terminal tab. With
+     * [RunPlace.Default] the terminal goes to the connected Runner if there is one.
+     */
+    fun runActive(place: RunPlace = RunPlace.Default) {
         // A second tap while the first run is still saving and staging would start the program twice.
         if (_running.value) return
         val tab = documents.active
@@ -315,8 +331,14 @@ class EditorViewModel @Inject constructor(
                 if (!saveAllInternal()) return@launch
                 val guestFile = stager.prepare(workspace, tab.document.ref, tab.relativePath)
                 val target = RunTarget(language, tab.name, guestFile, guestFile.substringBeforeLast('/'))
-                terminals.open(runtime.run(target))
-                _events.send(EditorEvent.RunStarted)
+                val id = terminals.open(runtime.run(target))
+                val runner = remote.state.value as? RemoteCoder.State.Connected
+                val toRunner = runner != null && place != RunPlace.ThisDevice
+                if (toRunner && remote.mirror(id, tab.name)) {
+                    _events.send(EditorEvent.RunStartedOnRunner(runner.runnerName))
+                } else {
+                    _events.send(EditorEvent.RunStarted)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

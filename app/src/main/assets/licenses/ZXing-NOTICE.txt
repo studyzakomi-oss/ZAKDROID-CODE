@@ -1,0 +1,10 @@
+ZXing ("Zebra Crossing") core 3.5.4
+Copyright (C) 2007-2024 ZXing authors
+https://github.com/zxing/zxing
+
+ZXing Android Embedded 4.3.0
+Copyright (C) 2012-2021 ZXing authors, Journey Mobile
+https://github.com/journeyapps/zxing-android-embedded
+
+Both are licensed under the Apache License, Version 2.0 (see Apache-2.0.txt).
+Used unmodified by zakdroid-code's Remote Control to draw and scan the pairing QR code.
