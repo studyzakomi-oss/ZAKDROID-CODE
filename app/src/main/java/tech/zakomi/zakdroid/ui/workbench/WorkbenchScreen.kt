@@ -2,6 +2,7 @@ package tech.zakomi.zakdroid.ui.workbench
 
 import android.content.res.Resources
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,7 +40,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +95,7 @@ import tech.zakomi.zakdroid.ui.runtime.RuntimeViewModel
 import tech.zakomi.zakdroid.ui.terminal.TerminalPanel
 import tech.zakomi.zakdroid.ui.terminal.TerminalViewModel
 import java.io.File
+import kotlin.math.roundToInt
 
 /** The views of the Side Bar, chosen in the Activity Bar. */
 enum class SideView { Explorer, Search }
@@ -138,7 +139,14 @@ fun WorkbenchScreen(
     var searchFocusRequest by remember { mutableIntStateOf(0) }
     var quickPick by remember { mutableStateOf<QuickPickMode?>(null) }
     var panelVisible by rememberSaveable { mutableStateOf(false) }
-    var panelHeightDp by rememberSaveable { mutableFloatStateOf(280f) }
+    // Focus Run: the Panel fills the editor area (VS Code's "Maximize Panel Size"). The program keeps running on restore.
+    var panelMaximized by rememberSaveable { mutableStateOf(false) }
+    // Panel height while the splitter is dragged; stored per orientation when the drag ends.
+    var draggedPanelHeight by remember { mutableStateOf<Float?>(null) }
+    var terminalFocusRequest by remember { mutableIntStateOf(0) }
+    val containerSize = LocalWindowInfo.current.containerSize
+    val landscape = containerSize.width > containerSize.height
+    val storedPanelHeight = (if (landscape) settings.panelHeightLandscapeDp else settings.panelHeightPortraitDp).toFloat()
     var runtimeSheet by rememberSaveable { mutableStateOf<Boolean?>(null) } // null = hidden, true = opened for a run
     var newProject by rememberSaveable { mutableStateOf(false) }
     // Closing several unsaved tabs at once asks about them one after another.
@@ -168,7 +176,10 @@ fun WorkbenchScreen(
                 EditorEvent.RuntimeNotReady -> runtimeSheet = true
                 EditorEvent.NothingToRun -> snackbar.showSnackbar(messages.runNothing)
                 is EditorEvent.UnsupportedRun -> snackbar.showSnackbar(messages.runNotSupported(event.language.displayName))
-                EditorEvent.RunStarted -> panelVisible = true
+                EditorEvent.RunStarted -> {
+                    panelVisible = true
+                    if (settings.maximizeTerminalOnRun) panelMaximized = true
+                }
             }
         }
     }
@@ -208,7 +219,34 @@ fun WorkbenchScreen(
     }
     val toggleTerminal = {
         panelVisible = !panelVisible
+        if (!panelVisible) panelMaximized = false
         if (panelVisible && terminalVm.tabs.value.isEmpty()) terminalVm.newShell()
+    }
+    val focusEditor = {
+        panelMaximized = false
+        controller.requestFocus()
+    }
+    val focusTerminal = {
+        panelVisible = true
+        if (terminalVm.tabs.value.isEmpty()) terminalVm.newShell()
+        terminalFocusRequest++
+    }
+    val toggleMaximizedPanel = {
+        if (panelMaximized) {
+            focusEditor()
+        } else {
+            panelMaximized = true
+            focusTerminal()
+        }
+    }
+    // Ctrl+J: VS Code's "Toggle Panel". While the terminal is maximized it returns to the editor
+    // instead (the panel stays open and the program keeps running).
+    val ctrlJ = {
+        when {
+            panelMaximized -> focusEditor()
+            panelVisible -> { panelVisible = false; controller.requestFocus() }
+            else -> focusTerminal()
+        }
     }
     val openFile = { ref: FileRef, name: String, relative: String ->
         editorVm.open(ref, name, relative)
@@ -245,6 +283,7 @@ fun WorkbenchScreen(
             ctrl && event.keyCode == KeyEvent.KEYCODE_W -> { activeKey?.let(editorVm::requestClose); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_TAB -> { if (shift) editorVm.previousTab() else editorVm.nextTab(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_GRAVE -> { toggleTerminal(); true }
+            ctrl && !shift && !alt && event.keyCode == KeyEvent.KEYCODE_J -> { ctrlJ(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_B -> { toggleExplorer(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_COMMA -> { onOpenSettings(); true }
             event.keyCode == KeyEvent.KEYCODE_F5 -> { editorVm.runActive(); true }
@@ -300,8 +339,10 @@ fun WorkbenchScreen(
                     Box(Modifier.width(1.dp).fillMaxHeight().background(colors.border))
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                    val maxPanel = (maxHeight.value * 0.8f).coerceAtLeast(120f)
-                    val panelHeight = panelHeightDp.coerceIn(120f, maxPanel)
+                    val minPanel = AppSettings.MIN_PANEL_HEIGHT.toFloat()
+                    val maxPanel = (maxHeight.value * 0.8f).coerceAtLeast(minPanel)
+                    val panelHeight = (draggedPanelHeight ?: storedPanelHeight).coerceIn(minPanel, maxPanel)
+                    val maximized = panelVisible && panelMaximized
                     Column(Modifier.fillMaxSize()) {
                         EditorArea(
                             tabs = tabs,
@@ -331,16 +372,30 @@ fun WorkbenchScreen(
                                     EmptyEditorHint()
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            // Maximized: the editor stays composed (zero height) so its view and state survive.
+                            modifier = if (maximized) Modifier.height(0.dp) else Modifier.weight(1f),
                         )
                         if (panelVisible) {
-                            PanelResizeHandle { deltaDp -> panelHeightDp = (panelHeight - deltaDp).coerceIn(120f, maxPanel) }
+                            if (!maximized) {
+                                PanelResizeHandle(
+                                    onDrag = { deltaDp -> draggedPanelHeight = (panelHeight - deltaDp).coerceIn(minPanel, maxPanel) },
+                                    onDragStopped = {
+                                        draggedPanelHeight?.let { height ->
+                                            val dp = height.roundToInt()
+                                            onUpdateSettings { if (landscape) it.copy(panelHeightLandscapeDp = dp) else it.copy(panelHeightPortraitDp = dp) }
+                                        }
+                                    },
+                                )
+                            }
                             TerminalPanel(
                                 viewModel = terminalVm,
                                 fontSizeSp = settings.terminalFontSizeSp,
-                                onHide = { panelVisible = false },
+                                maximized = maximized,
+                                focusRequest = terminalFocusRequest,
+                                onToggleMaximized = { toggleMaximizedPanel() },
+                                onHide = { panelVisible = false; panelMaximized = false; controller.requestFocus() },
                                 onInstallRuntime = { runtimeSheet = false },
-                                modifier = Modifier.fillMaxWidth().height(panelHeight.dp),
+                                modifier = if (maximized) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(panelHeight.dp),
                             )
                         }
                     }
@@ -383,6 +438,10 @@ fun WorkbenchScreen(
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+
+    LaunchedEffect(storedPanelHeight) { draggedPanelHeight = null }
+    // Back returns from the maximized terminal to the editor; the program keeps running.
+    BackHandler(enabled = panelVisible && panelMaximized) { focusEditor() }
 
     // ---- Dialogs --------------------------------------------------------------------------
     runtimeSheet?.let { forRun -> RuntimeSheet(onDismiss = { runtimeSheet = null }, reasonIsRun = forRun) }
@@ -442,6 +501,10 @@ fun WorkbenchScreen(
             command(R.string.command_toggle_explorer, "Ctrl+B") { toggleExplorer() },
             command(R.string.command_toggle_terminal, "Ctrl+`") { toggleTerminal() },
             command(R.string.command_new_terminal) { panelVisible = true; terminalVm.newShell() },
+            command(R.string.command_toggle_maximized_panel) { toggleMaximizedPanel() },
+            command(R.string.command_focus_terminal) { focusTerminal() },
+            command(R.string.command_focus_editor, enabled = hasFile) { focusEditor() },
+            command(R.string.command_toggle_maximize_on_run) { onUpdateSettings { it.copy(maximizeTerminalOnRun = !it.maximizeTerminalOnRun) } },
             command(R.string.command_toggle_word_wrap) { onUpdateSettings { it.copy(wordWrap = !it.wordWrap) } },
             command(R.string.command_toggle_line_numbers) { onUpdateSettings { it.copy(lineNumbers = !it.lineNumbers) } },
             command(R.string.command_toggle_whitespace) { onUpdateSettings { it.copy(showWhitespace = !it.showWhitespace) } },
@@ -478,7 +541,7 @@ fun WorkbenchScreen(
 }
 
 @Composable
-private fun PanelResizeHandle(onDrag: (Float) -> Unit) {
+private fun PanelResizeHandle(onDrag: (Float) -> Unit, onDragStopped: () -> Unit) {
     val colors = WorkbenchTheme
     val density = LocalDensity.current
     val label = stringResource(R.string.panel_resize)
@@ -491,6 +554,7 @@ private fun PanelResizeHandle(onDrag: (Float) -> Unit) {
             .draggable(
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState { delta -> onDrag(with(density) { delta.toDp().value }) },
+                onDragStopped = { onDragStopped() },
             ),
         contentAlignment = Alignment.Center,
     ) {

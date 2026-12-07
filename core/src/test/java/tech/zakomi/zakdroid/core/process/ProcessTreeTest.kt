@@ -71,7 +71,10 @@ class ProcessTreeTest {
         assertEquals(2, children.size)
         tree.killTree(pid)
         assertTrue(shell.waitFor(5, TimeUnit.SECONDS))
-        Thread.sleep(200)
-        children.forEach { assertFalse("child $it still alive", File("/proc/$it").exists()) }
+        // A killed child stays in /proc as a zombie until its new parent reaps it; that is dead too.
+        fun alive(p: Int) = runCatching { File("/proc/$p/stat").readText().substringAfterLast(')').trim().first() != 'Z' }.getOrDefault(false)
+        val deadline = System.currentTimeMillis() + 5_000
+        while (children.any(::alive) && System.currentTimeMillis() < deadline) Thread.sleep(50)
+        children.forEach { assertFalse("child $it still alive", alive(it)) }
     }
 }

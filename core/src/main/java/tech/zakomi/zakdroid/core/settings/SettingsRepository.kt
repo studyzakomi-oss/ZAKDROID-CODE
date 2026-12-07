@@ -41,6 +41,9 @@ class DataStoreSettingsRepository @Inject constructor(
             prefs[TRIM_TRAILING_WHITESPACE] = next.trimTrailingWhitespace
             prefs[INSERT_FINAL_NEWLINE] = next.insertFinalNewline
             prefs[TERMINAL_FONT_SIZE] = next.terminalFontSizeSp.coerceIn(AppSettings.FONT_SIZE_RANGE)
+            prefs[PANEL_HEIGHT_PORTRAIT] = next.panelHeightPortraitDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_STORED_PANEL_HEIGHT)
+            prefs[PANEL_HEIGHT_LANDSCAPE] = next.panelHeightLandscapeDp.coerceIn(AppSettings.MIN_PANEL_HEIGHT, AppSettings.MAX_STORED_PANEL_HEIGHT)
+            prefs[MAXIMIZE_ON_RUN] = next.maximizeTerminalOnRun
         }
     }
 
@@ -57,6 +60,9 @@ class DataStoreSettingsRepository @Inject constructor(
         trimTrailingWhitespace = this[TRIM_TRAILING_WHITESPACE] ?: false,
         insertFinalNewline = this[INSERT_FINAL_NEWLINE] ?: false,
         terminalFontSizeSp = this[TERMINAL_FONT_SIZE] ?: AppSettings.DEFAULT_TERMINAL_FONT_SIZE,
+        panelHeightPortraitDp = this[PANEL_HEIGHT_PORTRAIT] ?: AppSettings.DEFAULT_PANEL_HEIGHT_PORTRAIT,
+        panelHeightLandscapeDp = this[PANEL_HEIGHT_LANDSCAPE] ?: AppSettings.DEFAULT_PANEL_HEIGHT_LANDSCAPE,
+        maximizeTerminalOnRun = this[MAXIMIZE_ON_RUN] ?: true,
     )
 
     private companion object {
@@ -72,5 +78,8 @@ class DataStoreSettingsRepository @Inject constructor(
         val TRIM_TRAILING_WHITESPACE = booleanPreferencesKey("files.trimTrailingWhitespace")
         val INSERT_FINAL_NEWLINE = booleanPreferencesKey("files.insertFinalNewline")
         val TERMINAL_FONT_SIZE = intPreferencesKey("terminal.fontSize")
+        val PANEL_HEIGHT_PORTRAIT = intPreferencesKey("panel.heightPortrait")
+        val PANEL_HEIGHT_LANDSCAPE = intPreferencesKey("panel.heightLandscape")
+        val MAXIMIZE_ON_RUN = booleanPreferencesKey("terminal.maximizeOnRun")
     }
 }

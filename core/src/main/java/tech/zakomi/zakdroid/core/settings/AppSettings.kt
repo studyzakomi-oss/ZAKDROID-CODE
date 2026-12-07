@@ -33,10 +33,20 @@ data class AppSettings(
     val trimTrailingWhitespace: Boolean = false,
     val insertFinalNewline: Boolean = false,
     val terminalFontSizeSp: Int = DEFAULT_TERMINAL_FONT_SIZE,
+    /** Height of the bottom Panel in dp, remembered separately for portrait and landscape. */
+    val panelHeightPortraitDp: Int = DEFAULT_PANEL_HEIGHT_PORTRAIT,
+    val panelHeightLandscapeDp: Int = DEFAULT_PANEL_HEIGHT_LANDSCAPE,
+    /** "On Run: maximize the terminal": Run shows the terminal at full height (Focus Run). */
+    val maximizeTerminalOnRun: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_EDITOR_FONT_SIZE = 14
         const val DEFAULT_TERMINAL_FONT_SIZE = 13
+        const val DEFAULT_PANEL_HEIGHT_PORTRAIT = 320
+        const val DEFAULT_PANEL_HEIGHT_LANDSCAPE = 200
+        /** Smallest Panel height in dp; the largest is a share of the editor area (see the workbench). */
+        const val MIN_PANEL_HEIGHT = 120
+        const val MAX_STORED_PANEL_HEIGHT = 4000
         val FONT_SIZE_RANGE = 8..32
         val TAB_SIZES = listOf(2, 4, 8)
 

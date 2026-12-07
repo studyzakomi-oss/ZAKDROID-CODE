@@ -18,14 +18,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,6 +51,9 @@ import tech.zakomi.zakdroid.terminal.TerminalPane
 fun TerminalPanel(
     viewModel: TerminalViewModel,
     fontSizeSp: Int,
+    maximized: Boolean,
+    focusRequest: Int,
+    onToggleMaximized: () -> Unit,
     onHide: () -> Unit,
     onInstallRuntime: () -> Unit,
     modifier: Modifier = Modifier,
@@ -56,6 +62,12 @@ fun TerminalPanel(
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
     val activeId by viewModel.activeId.collectAsStateWithLifecycle()
     val runtime by viewModel.runtimeState.collectAsStateWithLifecycle()
+    LaunchedEffect(focusRequest) {
+        if (focusRequest > 0) {
+            withFrameNanos { } // the terminal view is attached after the next frame
+            viewModel.keys.requestFocus()
+        }
+    }
 
     Column(modifier.background(colors.panel)) {
         Row(
@@ -96,8 +108,16 @@ fun TerminalPanel(
             IconButton(onClick = { if (!viewModel.newShell()) onInstallRuntime() }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Outlined.Add, stringResource(R.string.terminal_new), tint = colors.textPrimary, modifier = Modifier.size(20.dp))
             }
+            IconButton(onClick = onToggleMaximized, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    if (maximized) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                    stringResource(if (maximized) R.string.panel_restore else R.string.panel_maximize),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             IconButton(onClick = onHide, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.panel_hide), tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Close, stringResource(R.string.panel_hide), tint = colors.textPrimary, modifier = Modifier.size(18.dp))
             }
         }
         val id = activeId

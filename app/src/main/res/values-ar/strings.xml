@@ -110,6 +110,8 @@
     <string name="terminal_needs_runtime">ثبّت أدوات البرمجة لاستخدام الطرفية.</string>
     <string name="terminal_exited">الخروج %1$d</string>
     <string name="panel_hide">إخفاء اللوحة</string>
+    <string name="panel_maximize">تكبير اللوحة إلى أقصى حجم</string>
+    <string name="panel_restore">استعادة حجم اللوحة</string>
     <string name="panel_resize">تغيير حجم اللوحة</string>
 
     <!-- Status bar -->
@@ -133,6 +135,8 @@
     <string name="settings_word_wrap">التفاف الأسطر</string>
     <string name="settings_tab_size">حجم المسافة البادئة</string>
     <string name="settings_terminal">الطرفية</string>
+    <string name="settings_maximize_on_run">عند التشغيل: تكبير الطرفية</string>
+    <string name="settings_maximize_on_run_hint">يعرض التشغيلُ الطرفيةَ بكامل الارتفاع. يعيدك زر الرجوع أو «استعادة» أو Ctrl+J إلى المحرر، ويستمر البرنامج في العمل.</string>
     <string name="settings_runtime">أدوات البرمجة</string>
     <string name="settings_about">حول zakdroid-code</string>
     <string name="settings_decrease">تصغير</string>
@@ -272,6 +276,10 @@
     <string name="command_previous_editor">فتح المحرر السابق</string>
     <string name="command_toggle_explorer">إظهار المستكشف أو إخفاؤه</string>
     <string name="command_toggle_terminal">إظهار الطرفية أو إخفاؤها</string>
+    <string name="command_toggle_maximized_panel">تبديل تكبير اللوحة</string>
+    <string name="command_focus_terminal">التركيز على الطرفية</string>
+    <string name="command_focus_editor">التركيز على المحرر</string>
+    <string name="command_toggle_maximize_on_run">تبديل «عند التشغيل: تكبير الطرفية»</string>
     <string name="command_new_terminal">طرفية جديدة</string>
     <string name="command_toggle_word_wrap">تبديل التفاف الأسطر</string>
     <string name="command_toggle_line_numbers">تبديل أرقام الأسطر</string>

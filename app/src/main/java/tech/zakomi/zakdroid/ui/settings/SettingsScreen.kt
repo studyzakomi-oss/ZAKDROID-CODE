@@ -196,6 +196,9 @@ fun SettingsScreen(
                 Stepper(stringResource(R.string.settings_font_size), settings.terminalFontSizeSp) { size ->
                     viewModel.update { it.copy(terminalFontSizeSp = size) }
                 }
+                SwitchRow(stringResource(R.string.settings_maximize_on_run), stringResource(R.string.settings_maximize_on_run_hint), settings.maximizeTerminalOnRun) { on ->
+                    viewModel.update { it.copy(maximizeTerminalOnRun = on) }
+                }
 
                 Section(stringResource(R.string.background_title))
                 BackgroundActivityCard(onlyWhenRestricted = false)

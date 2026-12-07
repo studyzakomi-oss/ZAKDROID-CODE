@@ -111,6 +111,8 @@
     <string name="terminal_needs_runtime">Install the toolchain to use the terminal.</string>
     <string name="terminal_exited">exit %1$d</string>
     <string name="panel_hide">Hide panel</string>
+    <string name="panel_maximize">Maximize panel size</string>
+    <string name="panel_restore">Restore panel size</string>
     <string name="panel_resize">Resize panel</string>
 
     <!-- Status bar -->
@@ -134,6 +136,8 @@
     <string name="settings_word_wrap">Word wrap</string>
     <string name="settings_tab_size">Tab size</string>
     <string name="settings_terminal">Terminal</string>
+    <string name="settings_maximize_on_run">On Run: maximize the terminal</string>
+    <string name="settings_maximize_on_run_hint">Run shows the terminal at full height. Back, Restore or Ctrl+J returns to the editor; the program keeps running.</string>
     <string name="settings_runtime">Toolchain</string>
     <string name="settings_about">About zakdroid-code</string>
     <string name="settings_decrease">Decrease</string>
@@ -265,6 +269,10 @@
     <string name="command_previous_editor">Open Previous Editor</string>
     <string name="command_toggle_explorer">Toggle Explorer</string>
     <string name="command_toggle_terminal">Toggle Terminal</string>
+    <string name="command_toggle_maximized_panel">Toggle Maximized Panel</string>
+    <string name="command_focus_terminal">Focus Terminal</string>
+    <string name="command_focus_editor">Focus Editor</string>
+    <string name="command_toggle_maximize_on_run">Toggle \"On Run: Maximize the Terminal\"</string>
     <string name="command_new_terminal">New Terminal</string>
     <string name="command_toggle_word_wrap">Toggle Word Wrap</string>
     <string name="command_toggle_line_numbers">Toggle Line Numbers</string>
