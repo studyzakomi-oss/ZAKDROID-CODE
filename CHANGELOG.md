@@ -17,6 +17,7 @@ Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md
 - Open-source project files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, this changelog, and issue and pull request templates (O11).
 
 ### Changed
+- The Light and Navy Dark themes were replaced by one dark theme. "zakomi Dark" uses VS Code's Dark Modern palette for the workbench, editor syntax colors (Dark Modern / Dark+ tokens), terminal (VS Code's ANSI colors), splash and dialogs. A stored old theme setting loads as zakomi Dark. The theme picker and the "Toggle Light/Dark Theme" command were removed.
 - **Run moved to the editor title bar**, at the end of the tab row as in VS Code. It shows only for files that can run (C, C++, Python), spins while a run is in progress, and a long-press stops the program. A small arrow next to it opens "Run on this device" (and "Run on second screen" when a Runner is connected). F5 and the Command Palette entry stay; the palette also gained "Stop Running Program". The Activity Bar no longer has a Run item.
 
 ### Fixed

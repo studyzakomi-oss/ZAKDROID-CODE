@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tech.zakomi.zakdroid.R
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
+import tech.zakomi.zakdroid.core.designsystem.ZakomiDarkColors
 import tech.zakomi.zakdroid.editor.ui.CursorPosition
 import tech.zakomi.zakdroid.runtime.RuntimeState
 import tech.zakomi.zakdroid.ui.runtime.runtimeStatusLabel
@@ -110,10 +111,10 @@ private fun StatusText(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Status dots sit on the navy bar, so they use the dark-theme status colors in both themes. */
+/** Status dot colors, from the zakomi Dark palette. */
 private fun runtimeDotColor(state: RuntimeState): Color = when (state) {
-    RuntimeState.Ready -> Color(0xFF3FB950)
-    is RuntimeState.Installing, RuntimeState.Stopping -> Color(0xFFE3B341)
-    is RuntimeState.Error -> Color(0xFFFF7B72)
-    is RuntimeState.NotInstalled -> Color(0xFFA9B8DE)
+    RuntimeState.Ready -> ZakomiDarkColors.success
+    is RuntimeState.Installing, RuntimeState.Stopping -> ZakomiDarkColors.warning
+    is RuntimeState.Error -> ZakomiDarkColors.error
+    is RuntimeState.NotInstalled -> ZakomiDarkColors.textSecondary
 }

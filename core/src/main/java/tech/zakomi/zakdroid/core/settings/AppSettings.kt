@@ -1,12 +1,19 @@
 package tech.zakomi.zakdroid.core.settings
 
-/** Built-in themes. [storageKey] is persisted, so it must never change. */
+/**
+ * The app's theme. Since the single "zakomi Dark" theme (based on VS Code's Dark Modern)
+ * replaced the Light and Navy Dark themes, there is one entry. [storageKey] is persisted.
+ */
 enum class ThemeId(val storageKey: String, val textMateThemeName: String) {
-    NavyDark("navy-dark", "zakomi-navy-dark"),
-    Light("light", "zakomi-light");
+    ZakomiDark("zakomi-dark", "zakomi-dark");
 
     companion object {
-        fun fromStorageKey(key: String?): ThemeId = entries.firstOrNull { it.storageKey == key } ?: NavyDark
+        /**
+         * Every stored value maps to a known theme, so settings from older versions load:
+         * the removed themes ("light", "navy-dark", also spelled "Light"/"NavyDark") become
+         * [ZakomiDark], as do missing or unknown values.
+         */
+        fun fromStorageKey(key: String?): ThemeId = entries.firstOrNull { it.storageKey == key } ?: ZakomiDark
     }
 }
 
@@ -21,7 +28,7 @@ enum class AutoSave(val storageKey: String) {
 }
 
 data class AppSettings(
-    val theme: ThemeId = ThemeId.NavyDark,
+    val theme: ThemeId = ThemeId.ZakomiDark,
     val editorFontSizeSp: Int = DEFAULT_EDITOR_FONT_SIZE,
     val ligatures: Boolean = true,
     val wordWrap: Boolean = false,

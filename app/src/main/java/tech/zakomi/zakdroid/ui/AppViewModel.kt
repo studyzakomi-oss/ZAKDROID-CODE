@@ -13,8 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import tech.zakomi.zakdroid.core.designsystem.ZakomiLightColors
-import tech.zakomi.zakdroid.core.designsystem.ZakomiNavyDarkColors
+import tech.zakomi.zakdroid.core.designsystem.ZakomiDarkColors
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.SettingsRepository
 import tech.zakomi.zakdroid.core.settings.ThemeId
@@ -61,9 +60,8 @@ class AppViewModel @Inject constructor(
     }
 
     private suspend fun applyTheme(theme: ThemeId) {
-        val colors = if (theme == ThemeId.NavyDark) ZakomiNavyDarkColors else ZakomiLightColors
+        val colors = ZakomiDarkColors
         TerminalPalette.apply(
-            dark = colors.isDark,
             foreground = colors.terminalForeground.toArgb(),
             background = colors.terminalBackground.toArgb(),
             cursor = colors.terminalCursor.toArgb(),

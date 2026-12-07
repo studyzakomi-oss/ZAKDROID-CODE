@@ -128,8 +128,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Color theme</string>
-    <string name="theme_navy_dark">Zakomi Navy Dark</string>
-    <string name="theme_light">Zakomi Light</string>
+    <string name="theme_zakomi_dark" translatable="false">zakomi Dark</string>
     <string name="settings_language">App language</string>
     <string name="settings_language_hint">English or العربية. Opens Android\'s per-app language setting.</string>
     <string name="settings_language_unsupported">Follows the device language on this Android version.</string>
@@ -285,7 +284,6 @@
     <string name="command_toggle_whitespace">Toggle Render Whitespace</string>
     <string name="command_toggle_sticky_scroll">Toggle Sticky Scroll</string>
     <string name="command_toggle_auto_save">Toggle Auto Save</string>
-    <string name="command_toggle_theme">Toggle Light/Dark Theme</string>
     <string name="command_zoom_in">Editor Font Zoom In</string>
     <string name="command_zoom_out">Editor Font Zoom Out</string>
     <string name="command_zoom_reset">Editor Font Zoom Reset</string>

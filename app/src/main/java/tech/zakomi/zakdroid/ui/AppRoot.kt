@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tech.zakomi.zakdroid.core.designsystem.ZakdroidTheme
-import tech.zakomi.zakdroid.core.settings.ThemeId
 import tech.zakomi.zakdroid.ui.about.AboutScreen
 import tech.zakomi.zakdroid.ui.settings.SettingsScreen
 import tech.zakomi.zakdroid.ui.splash.BrandSplash
@@ -27,7 +26,7 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
     val ready by viewModel.ready.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.Workbench) }
 
-    ZakdroidTheme(settings?.theme ?: ThemeId.NavyDark) {
+    ZakdroidTheme {
         val current = settings
         if (!ready || current == null) {
             BrandSplash()

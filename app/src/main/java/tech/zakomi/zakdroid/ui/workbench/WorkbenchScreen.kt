@@ -72,7 +72,6 @@ import tech.zakomi.zakdroid.core.fs.FileRef
 import com.termux.view.TerminalView
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.AutoSave
-import tech.zakomi.zakdroid.core.settings.ThemeId
 import tech.zakomi.zakdroid.editor.ui.LineCommand
 import tech.zakomi.zakdroid.ui.editor.EditorActions
 import tech.zakomi.zakdroid.ui.palette.QuickPick
@@ -525,9 +524,6 @@ fun WorkbenchScreen(
             command(R.string.command_toggle_sticky_scroll) { onUpdateSettings { it.copy(stickyScroll = !it.stickyScroll) } },
             command(R.string.command_toggle_auto_save) {
                 onUpdateSettings { it.copy(autoSave = if (it.autoSave == AutoSave.Off) AutoSave.AfterDelay else AutoSave.Off) }
-            },
-            command(R.string.command_toggle_theme) {
-                onUpdateSettings { it.copy(theme = if (it.theme == ThemeId.NavyDark) ThemeId.Light else ThemeId.NavyDark) }
             },
             command(R.string.command_zoom_in, "Ctrl+=") { zoom(1) },
             command(R.string.command_zoom_out, "Ctrl+-") { zoom(-1) },

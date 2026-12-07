@@ -91,7 +91,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties   # or export ANDROID_HOME
 ./gradlew :app:assembleFullRelease      # release APK (R8); signed only if ZAKDROID_KEYSTORE* env vars are set
 ./gradlew testDebugUnitTest testFullDebugUnitTest   # unit tests
 ./gradlew :app:lintFullDebug            # lint
-python3 scripts/check_contrast.py       # WCAG AA check of both themes
+python3 scripts/check_contrast.py       # WCAG AA check of the theme
 ```
 
 **PRoot binaries:**

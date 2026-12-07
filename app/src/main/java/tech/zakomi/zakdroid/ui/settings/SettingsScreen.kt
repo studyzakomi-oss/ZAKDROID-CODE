@@ -58,7 +58,6 @@ import tech.zakomi.zakdroid.R
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.AutoSave
-import tech.zakomi.zakdroid.core.settings.ThemeId
 import tech.zakomi.zakdroid.runtime.RuntimeState
 import tech.zakomi.zakdroid.runtime.acceptsInstallRequest
 import tech.zakomi.zakdroid.ui.common.BackgroundActivityCard
@@ -117,22 +116,10 @@ fun SettingsScreen(
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Section(stringResource(R.string.settings_appearance))
-                Text(stringResource(R.string.settings_theme), color = colors.textSecondary, fontSize = 13.sp)
-                Column(Modifier.selectableGroup()) {
-                    ThemeId.entries.forEach { theme ->
-                        val label = stringResource(if (theme == ThemeId.NavyDark) R.string.theme_navy_dark else R.string.theme_light)
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .selectable(settings.theme == theme, role = Role.RadioButton) { viewModel.update { it.copy(theme = theme) } },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = settings.theme == theme, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(label, color = colors.textPrimary)
-                        }
-                    }
+                // One theme only ("zakomi Dark"); shown for information, there is nothing to choose.
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.settings_theme), color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.theme_zakomi_dark), color = colors.textSecondary)
                 }
                 LanguageRow(
                     onClick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

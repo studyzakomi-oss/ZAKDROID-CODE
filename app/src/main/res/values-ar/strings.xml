@@ -127,8 +127,6 @@
     <string name="settings_title">الإعدادات</string>
     <string name="settings_appearance">المظهر</string>
     <string name="settings_theme">سمة الألوان</string>
-    <string name="theme_navy_dark">Zakomi Navy Dark</string>
-    <string name="theme_light">Zakomi Light</string>
     <string name="settings_language">لغة التطبيق</string>
     <string name="settings_language_hint">English أو العربية. يفتح إعداد لغة التطبيق في أندرويد.</string>
     <string name="settings_language_unsupported">يتبع لغة الجهاز في هذا الإصدار من أندرويد.</string>
@@ -292,7 +290,6 @@
     <string name="command_toggle_whitespace">تبديل إظهار المسافات</string>
     <string name="command_toggle_sticky_scroll">تبديل التمرير الثابت</string>
     <string name="command_toggle_auto_save">تبديل الحفظ التلقائي</string>
-    <string name="command_toggle_theme">تبديل السمة الفاتحة/الداكنة</string>
     <string name="command_zoom_in">تكبير خط المحرر</string>
     <string name="command_zoom_out">تصغير خط المحرر</string>
     <string name="command_zoom_reset">إعادة ضبط حجم خط المحرر</string>

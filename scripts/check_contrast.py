@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WCAG 2.1 contrast check for both zakdroid-code themes.
+"""WCAG 2.1 contrast check for the zakdroid-code theme ("zakomi Dark").
 
 Reads the editor themes (editor/src/main/assets/textmate/themes/*.json) and the
 workbench palette (core/.../designsystem/WorkbenchColors.kt) and checks every
@@ -73,7 +73,7 @@ def main() -> int:
             check(name, f"syntax: {token['name']}", token["settings"]["foreground"], bg, 4.5)
 
     for name, w in parse_workbench().items():
-        label = {"ZakomiNavyDarkColors": "Zakomi Navy Dark", "ZakomiLightColors": "Zakomi Light"}[name]
+        label = {"ZakomiDarkColors": "zakomi Dark"}[name]
         check(label, "UI text on side bar", w["textPrimary"], w["sideBar"], 4.5)
         check(label, "secondary text on side bar", w["textSecondary"], w["sideBar"], 4.5)
         check(label, "secondary text on editor", w["textSecondary"], w["editor"], 4.5)
@@ -82,6 +82,12 @@ def main() -> int:
         check(label, "active tab text", w["tabActiveText"], w["tabActive"], 4.5)
         check(label, "inactive tab text", w["tabInactiveText"], w["tabInactive"], 4.5)
         check(label, "active tab indicator", w["tabActiveIndicator"], w["tabActive"], 3.0)
+        check(label, "focus / accent on side bar", w["accent"], w["sideBar"], 3.0)
+        check(label, "activity bar indicator", w["activityBarIndicator"], w["activityBar"], 3.0)
+        check(label, "text on panel", w["textPrimary"], w["panel"], 4.5)
+        check(label, "secondary text on panel", w["textSecondary"], w["panel"], 4.5)
+        check(label, "error text on editor", w["error"], w["editor"], 4.5)
+        check(label, "warning text on editor", w["warning"], w["editor"], 4.5)
         check(label, "status bar text", w["statusBarText"], w["statusBar"], 4.5)
         check(label, "activity bar icon", w["activityBarIcon"], w["activityBar"], 3.0)
         check(label, "activity bar active icon", w["activityBarIconActive"], w["activityBar"], 3.0)

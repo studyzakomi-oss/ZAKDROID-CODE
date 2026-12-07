@@ -22,7 +22,7 @@ import javax.inject.Singleton
 
 /**
  * Owns the process-wide TextMate registries: VS Code grammars for C, C++ and
- * Python, plus the two zakomi themes. Grammar parsing is slow (the C++ grammar
+ * Python, plus the "zakomi Dark" theme (VS Code Dark Modern token colors). Grammar parsing is slow (the C++ grammar
  * is ~1 MB of JSON), so everything here runs off the main thread.
  */
 @Singleton
@@ -38,9 +38,9 @@ class TextMateSetup @Inject constructor(@ApplicationContext private val context:
             ThemeId.entries.forEach { id ->
                 val path = "textmate/themes/${id.textMateThemeName}.json"
                 val source = IThemeSource.fromInputStream(FileProviderRegistry.getInstance().tryGetInputStream(path), path, null)
-                themes.loadTheme(ThemeModel(source, id.textMateThemeName).apply { isDark = id == ThemeId.NavyDark })
+                themes.loadTheme(ThemeModel(source, id.textMateThemeName).apply { isDark = true })
             }
-            themes.setTheme(ThemeId.NavyDark.textMateThemeName)
+            themes.setTheme(ThemeId.ZakomiDark.textMateThemeName)
             GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
         }
         initialized = true
