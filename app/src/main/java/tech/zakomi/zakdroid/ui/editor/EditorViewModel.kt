@@ -272,6 +272,8 @@ class EditorViewModel @Inject constructor(
 
     /** Saves all files, then builds and runs the active file in a new terminal tab. */
     fun runActive() {
+        // A second tap while the first run is still saving and staging would start the program twice.
+        if (_running.value) return
         val tab = documents.active
         val workspace = session.current.value
         viewModelScope.launch {

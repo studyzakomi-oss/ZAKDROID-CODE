@@ -67,14 +67,23 @@ class TerminalSessionManager @Inject constructor(
     }
 
     fun close(id: Int) {
-        sessions.remove(id)?.let { session ->
-            // Termux only SIGKILLs the shell (PRoot); its guest programs would keep running.
-            if (session.isRunning) ProcessTree.current.killTree(session.pid)
-            session.finishIfRunning()
-        }
+        sessions.remove(id)?.let(::kill)
         _tabs.update { list -> list.filterNot { it.id == id } }
         if (_activeId.value == id) _activeId.value = _tabs.value.lastOrNull()?.id
         updateKeepAlive()
+    }
+
+    /**
+     * Kills [session]'s process tree. A session that was never shown has no process yet
+     * (pid 0); Termux's finishIfRunning() would then call kill(0, SIGKILL), which signals
+     * the app's own process group, so it is only called for a real pid.
+     */
+    private fun kill(session: TerminalSession) {
+        val pid = session.pid
+        if (pid <= 0) return
+        // Termux only SIGKILLs the shell (PRoot); its guest programs would keep running.
+        ProcessTree.current.killTree(pid)
+        session.finishIfRunning()
     }
 
     fun closeAll() {

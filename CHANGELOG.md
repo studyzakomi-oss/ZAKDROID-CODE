@@ -15,6 +15,11 @@ Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md
 - Emulator smoke tests in CI (S3, O3). They cover launch, the editor and saving, the terminal, running C and Python, and English and Arabic messages. Crash and ANR detection, screenshots and logs on failure. See `docs/S3_EMULATOR_TESTS.md`.
 - Open-source project files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, this changelog, and issue and pull request templates (O11).
 
+### Fixed
+- Closing a terminal tab that had never been shown could signal the app's own processes (O12).
+- Pressing Run twice quickly could start the program twice (O13).
+- Releases: when the signing secrets are set, the public download is the signed, non-debuggable release build, also for pre-releases; CI checks that it is not debuggable (O2). Owner steps in `docs/RELEASING.md`.
+
 ### Removed
 - Two unused Python wheel files (16 MB) that had been committed by mistake.
 
