@@ -81,6 +81,11 @@ object Smoke {
         instrumentation.sendKeySync(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
     }
 
+    /** Presses and releases [keyCode] without modifiers (e.g. F5). */
+    fun sendKey(keyCode: Int) {
+        instrumentation.sendKeyDownUpSync(keyCode)
+    }
+
     /** The app's crash log (written by CrashLog); must stay absent. */
     fun assertNoCrashLog() {
         val crash = File(context.filesDir, "crashes/last-crash.txt")

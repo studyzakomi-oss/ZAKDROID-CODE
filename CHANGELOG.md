@@ -16,6 +16,9 @@ Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md
 - Emulator smoke tests in CI (S3, O3). They cover launch, the editor and saving, the terminal, running C and Python, and English and Arabic messages. Crash and ANR detection, screenshots and logs on failure. See `docs/S3_EMULATOR_TESTS.md`.
 - Open-source project files: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, this changelog, and issue and pull request templates (O11).
 
+### Changed
+- **Run moved to the editor title bar**, at the end of the tab row as in VS Code. It shows only for files that can run (C, C++, Python), spins while a run is in progress, and a long-press stops the program. A small arrow next to it opens "Run on this device" (and "Run on second screen" when a Runner is connected). F5 and the Command Palette entry stay; the palette also gained "Stop Running Program". The Activity Bar no longer has a Run item.
+
 ### Fixed
 - Closing a terminal tab that had never been shown could signal the app's own processes (O12).
 - Pressing Run twice quickly could start the program twice (O13).

@@ -46,6 +46,7 @@ import tech.zakomi.zakdroid.runtime.WorkspaceStager
 import tech.zakomi.zakdroid.state.OpenDocumentsStore
 import tech.zakomi.zakdroid.state.OpenTab
 import tech.zakomi.zakdroid.state.WorkspaceSession
+import tech.zakomi.zakdroid.terminal.ShellSpec
 import tech.zakomi.zakdroid.terminal.TerminalSessionManager
 import javax.inject.Inject
 
@@ -270,6 +271,25 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** True if [tab] is a file Run can build and run (C, C++ or Python; not a header). */
+    fun canRun(tab: OpenTab): Boolean = runLanguageOf(tab) != null
+
+    private fun runLanguageOf(tab: OpenTab): RunLanguage? {
+        val language = when (tab.document.language) {
+            EditorLanguage.C -> RunLanguage.C
+            EditorLanguage.Cpp -> RunLanguage.Cpp
+            EditorLanguage.Python -> RunLanguage.Python
+            EditorLanguage.PlainText -> null
+        }
+        if (language != RunLanguage.Python && tab.name.substringAfterLast('.').lowercase() in HEADER_EXTENSIONS) return null
+        return language
+    }
+
+    /** Stops every running program started by Run. Their terminal tabs stay open with the output. */
+    fun stopRunning() {
+        terminals.tabs.value.filter { it.kind == ShellSpec.Kind.Run && it.running }.forEach { terminals.stop(it.id) }
+    }
+
     /** Saves all files, then builds and runs the active file in a new terminal tab. */
     fun runActive() {
         // A second tap while the first run is still saving and staging would start the program twice.
@@ -281,13 +301,8 @@ class EditorViewModel @Inject constructor(
                 _events.send(EditorEvent.NothingToRun)
                 return@launch
             }
-            val language = when (tab.document.language) {
-                EditorLanguage.C -> RunLanguage.C
-                EditorLanguage.Cpp -> RunLanguage.Cpp
-                EditorLanguage.Python -> RunLanguage.Python
-                EditorLanguage.PlainText -> null
-            }
-            if (language == null || (language != RunLanguage.Python && tab.name.substringAfterLast('.').lowercase() in HEADER_EXTENSIONS)) {
+            val language = runLanguageOf(tab)
+            if (language == null) {
                 _events.send(EditorEvent.UnsupportedRun(tab.document.language))
                 return@launch
             }

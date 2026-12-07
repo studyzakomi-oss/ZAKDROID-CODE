@@ -86,6 +86,11 @@ class TerminalSessionManager @Inject constructor(
         session.finishIfRunning()
     }
 
+    /** Kills the program of tab [id] (whole process tree) but keeps the tab and its output. */
+    fun stop(id: Int) {
+        sessions[id]?.let(::kill)
+    }
+
     fun closeAll() {
         sessions.keys.toList().forEach(::close)
     }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import tech.zakomi.zakdroid.MainActivity
 import tech.zakomi.zakdroid.R
@@ -85,6 +87,8 @@ import tech.zakomi.zakdroid.state.OpenTab
 import tech.zakomi.zakdroid.ui.editor.EditorArea
 import tech.zakomi.zakdroid.ui.editor.EditorEvent
 import tech.zakomi.zakdroid.ui.editor.EditorViewModel
+import tech.zakomi.zakdroid.ui.editor.RunButtonState
+import tech.zakomi.zakdroid.terminal.ShellSpec
 import tech.zakomi.zakdroid.ui.explorer.ExplorerMessage
 import tech.zakomi.zakdroid.ui.explorer.ExplorerPane
 import tech.zakomi.zakdroid.ui.explorer.ExplorerViewModel
@@ -133,6 +137,7 @@ fun WorkbenchScreen(
     val running by editorVm.running.collectAsStateWithLifecycle()
     val runtime by runtimeVm.state.collectAsStateWithLifecycle()
     val cursor by controller.cursor.collectAsState()
+    val terminalTabs by terminalVm.tabs.collectAsStateWithLifecycle()
 
     var sideBarVisible by rememberSaveable { mutableStateOf(true) }
     var sideView by rememberSaveable { mutableStateOf(SideView.Explorer) }
@@ -327,10 +332,8 @@ fun WorkbenchScreen(
                     explorerSelected = sideOpen && sideView == SideView.Explorer,
                     searchSelected = sideOpen && sideView == SideView.Search,
                     terminalSelected = panelVisible,
-                    running = running,
                     onExplorer = { toggleExplorer() },
                     onSearch = { toggleSide(SideView.Search) },
-                    onRun = editorVm::runActive,
                     onTerminal = { toggleTerminal() },
                     onSettings = onOpenSettings,
                 )
@@ -352,6 +355,12 @@ fun WorkbenchScreen(
                             controller = controller,
                             viewModel = editorVm,
                             swipeToSwitchTabs = !isTablet,
+                            run = RunButtonState(
+                                visible = activeTab?.let(editorVm::canRun) == true,
+                                busy = running || terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running },
+                                onRun = editorVm::runActive,
+                                onStop = editorVm::stopRunning,
+                            ),
                             actions = EditorActions(
                                 onGoToLine = { quickPick = QuickPickMode.Line },
                                 onGoToSymbol = { quickPick = QuickPickMode.Symbols },
@@ -440,6 +449,10 @@ fun WorkbenchScreen(
     }
 
     LaunchedEffect(storedPanelHeight) { draggedPanelHeight = null }
+    // Opening or switching a file, or another folder, brings the editor back (as in VS Code).
+    LaunchedEffect(Unit) {
+        snapshotFlow { activeKey to explorer.workspace?.root }.drop(1).collect { panelMaximized = false }
+    }
     // Back returns from the maximized terminal to the editor; the program keeps running.
     BackHandler(enabled = panelVisible && panelMaximized) { focusEditor() }
 
@@ -483,6 +496,7 @@ fun WorkbenchScreen(
             command(R.string.command_save, "Ctrl+S", activeTab?.dirty == true) { editorVm.saveActive() },
             command(R.string.command_save_all, "Ctrl+Shift+S", tabs.any { it.dirty }) { editorVm.saveAll() },
             command(R.string.command_run, "F5") { editorVm.runActive() },
+            command(R.string.command_stop_run, enabled = terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running }) { editorVm.stopRunning() },
             command(R.string.command_toggle_comment, "Ctrl+/", canComment) { lineCommand(LineCommand.ToggleComment) },
             command(R.string.command_duplicate_line, "Shift+Alt+↓", hasFile) { lineCommand(LineCommand.DuplicateDown) },
             command(R.string.command_move_line_up, "Alt+↑", hasFile) { lineCommand(LineCommand.MoveUp) },

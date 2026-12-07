@@ -5,6 +5,11 @@
     <!-- Activity bar -->
     <string name="action_explorer">المستكشف</string>
     <string name="action_run">تشغيل</string>
+    <string name="run_stop">إيقاف</string>
+    <string name="run_running">قيد التشغيل</string>
+    <string name="run_options">خيارات التشغيل</string>
+    <string name="run_on_this_device">التشغيل على هذا الجهاز</string>
+    <string name="run_on_second_screen">التشغيل على الشاشة الثانية</string>
     <string name="action_terminal">الطرفية</string>
     <string name="action_settings">الإعدادات</string>
     <string name="navigate_back">رجوع</string>
@@ -259,6 +264,7 @@
     <string name="command_save">حفظ</string>
     <string name="command_save_all">حفظ الكل</string>
     <string name="command_run">تشغيل الملف الحالي</string>
+    <string name="command_stop_run">إيقاف البرنامج قيد التشغيل</string>
     <string name="command_toggle_comment">تبديل تعليق السطر</string>
     <string name="command_duplicate_line">تكرار السطر</string>
     <string name="command_move_line_up">نقل السطر إلى الأعلى</string>
