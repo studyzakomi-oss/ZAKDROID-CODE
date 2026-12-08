@@ -41,6 +41,22 @@ class WorkspaceStagerTest {
         stager.prepare(workspace, FileRef.Saf("content://test/$name"), name)
 
     @Test
+    fun `compiler paths map back to workspace-relative paths`() = runTest {
+        val fs = FakeSafFs(lastModified = 0)
+        val stager = WorkspaceStager(paths, fs, StandardTestDispatcher(testScheduler))
+        fs.files["main.c"] = "int a=1;".toByteArray()
+        val guest = stage(stager, "main.c")
+        assertEquals("main.c", stager.relativePath(workspace, guest))
+        assertEquals("inc/util.h", stager.relativePath(workspace, guest.substringBeforeLast('/') + "/inc/util.h"))
+        assertEquals(null, stager.relativePath(workspace, "/usr/include/stdio.h"))
+
+        val internalRoot = File(paths.projectsDir, "demo2")
+        val internal = Workspace("demo2", FileRef.Local(internalRoot.path), WorkspaceKind.Internal)
+        assertEquals("src/main.c", stager.relativePath(internal, "/home/user/projects/demo2/src/main.c"))
+        assertEquals(null, stager.relativePath(internal, "/home/user/projects/demo22/main.c"))
+    }
+
+    @Test
     fun `same-size edit is staged when the provider reports no modification time`() = runTest {
         val fs = FakeSafFs(lastModified = 0)
         val stager = WorkspaceStager(paths, fs, StandardTestDispatcher(testScheduler))

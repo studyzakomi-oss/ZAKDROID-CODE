@@ -18,6 +18,9 @@ enum class LineEnding(val label: String, val sequence: String) { LF("LF", "\n"),
 /** Cursor (0-based line and column) and vertical scroll offset of a document in the editor. */
 data class EditorViewState(val line: Int = 0, val column: Int = 0, val scrollY: Int = 0)
 
+/** A compiler message to underline in the editor. [line] is 0-based; [column] is 0-based or -1 (whole line). */
+data class LineMarker(val line: Int, val column: Int, val error: Boolean, val message: String)
+
 class EditorDocument(
     ref: FileRef,
     name: String,
@@ -36,6 +39,9 @@ class EditorDocument(
      * Kept while the tab is open and saved with the tabs, so a restart returns to it. Main thread.
      */
     var viewState: EditorViewState = EditorViewState()
+
+    /** Errors and warnings of the last Build of this file, underlined while the file is shown. */
+    var markers: List<LineMarker> = emptyList()
 
     private var savedVersion = content.documentVersion
     private var savedLength = content.length

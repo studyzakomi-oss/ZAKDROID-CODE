@@ -1,5 +1,6 @@
 package tech.zakomi.zakdroid.ui.editor
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,7 +39,13 @@ import tech.zakomi.zakdroid.editor.EditorLanguage
 import tech.zakomi.zakdroid.editor.document.DocumentLoader
 import tech.zakomi.zakdroid.editor.document.LoadResult
 import tech.zakomi.zakdroid.editor.textmate.TextMateSetup
+import tech.zakomi.zakdroid.editor.document.LineMarker
+import tech.zakomi.zakdroid.runtime.BuildResult
+import tech.zakomi.zakdroid.runtime.Problem
+import tech.zakomi.zakdroid.runtime.ProblemSeverity
 import tech.zakomi.zakdroid.runtime.RunLanguage
+import tech.zakomi.zakdroid.runtime.RunTiming
+import tech.zakomi.zakdroid.runtime.RunTimings
 import tech.zakomi.zakdroid.runtime.RunTarget
 import tech.zakomi.zakdroid.runtime.RuntimeManager
 import tech.zakomi.zakdroid.runtime.RuntimeState
@@ -64,11 +71,28 @@ sealed interface EditorEvent {
     data class UnsupportedRun(val language: EditorLanguage) : EditorEvent
     data object RunStarted : EditorEvent
 
+    /** Build finished without errors. [seconds] is formatted ("1.4"); [cached]: nothing needed compiling. */
+    data class BuildSucceeded(val name: String, val cached: Boolean, val warnings: Int, val seconds: String) : EditorEvent
+
+    /** Build failed: nothing runs. The Problems list shows why. */
+    data class BuildFailed(val name: String, val errors: Int) : EditorEvent
+
     /** The program runs here and its terminal is shown on the connected Runner (Remote Control). */
     data class RunStartedOnRunner(val runnerName: String) : EditorEvent
 
     /** Show a 0-based position of an open file (Quick Open, search result, symbol). */
     data class Reveal(val key: String, val line: Int, val startColumn: Int, val endColumn: Int) : EditorEvent
+}
+
+/** One line of the Problems list. [relativePath] is null when the message has no file in the workspace. */
+data class ProblemItem(val problem: Problem, val relativePath: String?) {
+    val fileName: String? get() = (relativePath ?: problem.guestFile)?.substringAfterLast('/')
+}
+
+/** Result of the latest Build of [file] (null: nothing built yet). */
+data class ProblemsState(val file: String? = null, val items: List<ProblemItem> = emptyList(), val failed: Boolean = false) {
+    val errors: Int get() = items.count { it.problem.severity == ProblemSeverity.Error }
+    val warnings: Int get() = items.count { it.problem.severity == ProblemSeverity.Warning }
 }
 
 /** A closed tab that "Reopen closed editor" can bring back. */
@@ -88,6 +112,7 @@ class EditorViewModel @Inject constructor(
     private val stager: WorkspaceStager,
     private val terminals: TerminalSessionManager,
     private val remote: RemoteCoder,
+    private val timings: RunTimings,
     settingsRepository: SettingsRepository,
     val textMate: TextMateSetup,
 ) : ViewModel() {
@@ -103,6 +128,17 @@ class EditorViewModel @Inject constructor(
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    /** A build is running (the hammer shows progress); [running] covers the whole Build or Run. */
+    private val _building = MutableStateFlow(false)
+    val building: StateFlow<Boolean> = _building.asStateFlow()
+
+    private val _problems = MutableStateFlow(ProblemsState())
+    val problems: StateFlow<ProblemsState> = _problems.asStateFlow()
+
+    /** Increases when the underlined errors of open files changed (the editor redraws them). */
+    private val _markersVersion = MutableStateFlow(0)
+    val markersVersion: StateFlow<Int> = _markersVersion.asStateFlow()
 
     private val _events = Channel<EditorEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -196,6 +232,7 @@ class EditorViewModel @Inject constructor(
             when (val result = loader.load(entry)) {
                 is LoadResult.Loaded -> {
                     viewState?.let { result.document.viewState = it }
+                    result.document.markers = markersFor(relativePath)
                     documents.add(result.document, relativePath, activate)
                 }
                 is LoadResult.Failed -> _events.send(EditorEvent.OpenFailed(name, result.reason, result.message))
@@ -322,38 +359,116 @@ class EditorViewModel @Inject constructor(
 
     fun disconnectRunner() = remote.disconnect()
 
-    /**
-     * Saves all files, then builds and runs the active file in a new terminal tab. With
-     * [RunPlace.Default] the terminal goes to the connected Runner if there is one.
-     */
-    fun runActive(place: RunPlace = RunPlace.Default) {
-        // A second tap while the first run is still saving and staging would start the program twice.
-        if (_running.value) return
+    /** Asks the connected Runner to swap roles (it confirms there). */
+    fun swapRoles() = remote.requestSwap()
+
+    /** The active file, saved and staged for the runtime: what Build and Run work on. */
+    private class Prepared(val tab: OpenTab, val workspace: Workspace, val target: RunTarget, val stageMs: Long)
+
+    /** Validates and saves everything, then stages the active file. Sends the reason and returns null if it cannot be built. */
+    private suspend fun prepare(): Prepared? {
         val tab = documents.active
         val workspace = session.current.value
+        if (tab == null || workspace == null) {
+            _events.send(EditorEvent.NothingToRun)
+            return null
+        }
+        val language = runLanguageOf(tab)
+        if (language == null) {
+            _events.send(EditorEvent.UnsupportedRun(tab.document.language))
+            return null
+        }
+        if (runtime.state.value != RuntimeState.Ready) {
+            _events.send(EditorEvent.RuntimeNotReady)
+            return null
+        }
+        val begin = SystemClock.elapsedRealtime()
+        if (!saveAllInternal()) return null
+        val guestFile = stager.prepare(workspace, tab.document.ref, tab.relativePath)
+        val target = RunTarget(language, tab.name, guestFile, guestFile.substringBeforeLast('/'))
+        return Prepared(tab, workspace, target, SystemClock.elapsedRealtime() - begin)
+    }
+
+    /** Compiles (or syntax-checks) [prepared] and shows the result in Problems. Returns the build result. */
+    private suspend fun buildPrepared(prepared: Prepared): BuildResult {
+        _building.value = true
+        val result = try {
+            runtime.build(prepared.target)
+        } finally {
+            _building.value = false
+        }
+        publishProblems(prepared, result)
+        return result
+    }
+
+    /** Build (Ctrl+F9): compiles the active file, or checks a Python file's syntax. Runs nothing. */
+    fun buildActive() {
+        if (_running.value) return
         viewModelScope.launch {
-            if (tab == null || workspace == null) {
-                _events.send(EditorEvent.NothingToRun)
-                return@launch
-            }
-            val language = runLanguageOf(tab)
-            if (language == null) {
-                _events.send(EditorEvent.UnsupportedRun(tab.document.language))
-                return@launch
-            }
-            if (runtime.state.value != RuntimeState.Ready) {
-                _events.send(EditorEvent.RuntimeNotReady)
-                return@launch
-            }
             _running.value = true
+            val name = documents.active?.name.orEmpty()
             try {
-                if (!saveAllInternal()) return@launch
-                val guestFile = stager.prepare(workspace, tab.document.ref, tab.relativePath)
-                val target = RunTarget(language, tab.name, guestFile, guestFile.substringBeforeLast('/'))
-                val id = terminals.open(runtime.run(target))
+                val prepared = prepare() ?: return@launch
+                val result = buildPrepared(prepared)
+                timings.add(result.timing.copy(stageMs = prepared.stageMs))
+                if (result.success) {
+                    val warnings = result.problems.count { it.severity == ProblemSeverity.Warning }
+                    _events.send(EditorEvent.BuildSucceeded(prepared.tab.name, result.cached, warnings, seconds(result.timing.totalMs ?: 0)))
+                } else {
+                    _events.send(EditorEvent.BuildFailed(prepared.tab.name, result.problems.count { it.severity == ProblemSeverity.Error }))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _events.send(EditorEvent.RunFailed(name, e.detail()))
+            } finally {
+                _running.value = false
+            }
+        }
+    }
+
+    /**
+     * Run (Ctrl+F10) and Build and Run (F5): saves all files, builds the active file if its
+     * program is missing or out of date, and starts it in a new terminal tab. A failed build
+     * runs nothing. With [RunPlace.Default] the terminal goes to the connected Runner if there is one.
+     */
+    fun runActive(place: RunPlace = RunPlace.Default) {
+        // A second tap while the first run is still saving and building would start the program twice.
+        if (_running.value) return
+        val tappedAt = SystemClock.elapsedRealtime()
+        viewModelScope.launch {
+            _running.value = true
+            val name = documents.active?.name.orEmpty()
+            try {
+                val prepared = prepare() ?: return@launch
+                var timing = RunTiming(prepared.tab.name, RunTiming.Action.Run, stageMs = prepared.stageMs)
+                if (prepared.target.language != RunLanguage.Python) {
+                    val result = buildPrepared(prepared)
+                    timing = timing.copy(
+                        prootStartMs = result.timing.prootStartMs,
+                        compileMs = result.timing.compileMs,
+                        linkMs = result.timing.linkMs,
+                        cached = result.cached,
+                    )
+                    if (!result.success) {
+                        timings.add(timing.copy(failed = true, totalMs = SystemClock.elapsedRealtime() - tappedAt))
+                        _events.send(EditorEvent.BuildFailed(prepared.tab.name, result.problems.count { it.severity == ProblemSeverity.Error }))
+                        return@launch
+                    }
+                }
+                val launch = runtime.run(prepared.target)
+                val id = terminals.open(launch.spec)
+                timings.add(timing)
+                // The time until the program starts includes PRoot's start in the new terminal.
+                viewModelScope.launch {
+                    launch.programStarted()?.let { startedAt ->
+                        val ms = (startedAt - tappedAt).coerceAtLeast(0)
+                        timings.amendLatest(prepared.tab.name, RunTiming.Action.Run) { it.copy(programStartMs = ms, totalMs = ms) }
+                    }
+                }
                 val runner = remote.state.value as? RemoteCoder.State.Connected
                 val toRunner = runner != null && place != RunPlace.ThisDevice
-                if (toRunner && remote.mirror(id, tab.name)) {
+                if (toRunner && remote.mirror(id, prepared.tab.name)) {
                     _events.send(EditorEvent.RunStartedOnRunner(runner.runnerName))
                 } else {
                     _events.send(EditorEvent.RunStarted)
@@ -361,11 +476,59 @@ class EditorViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _events.send(EditorEvent.RunFailed(tab.name, e.detail()))
+                _events.send(EditorEvent.RunFailed(name, e.detail()))
             } finally {
                 _running.value = false
             }
         }
+    }
+
+    private fun seconds(ms: Long): String = "%d.%d".format(ms / 1000, ms % 1000 / 100)
+
+    /** Shows [result] in Problems and underlines it in the open files. A cached build keeps the previous list. */
+    private fun publishProblems(prepared: Prepared, result: BuildResult) {
+        if (result.cached) {
+            if (_problems.value.file != prepared.tab.name) _problems.value = ProblemsState(prepared.tab.name)
+            return
+        }
+        val items = result.problems.map { problem ->
+            val guest = problem.guestFile?.let { if (it.startsWith("/")) it else prepared.target.guestWorkDir + "/" + it }
+            ProblemItem(problem, guest?.let { stager.relativePath(prepared.workspace, it) })
+        }
+        _problems.value = ProblemsState(prepared.tab.name, items, failed = !result.success)
+        documents.tabs.value.forEach { it.document.markers = markersFor(it.relativePath) }
+        _markersVersion.value++
+    }
+
+    private fun markersFor(relativePath: String): List<LineMarker> =
+        _problems.value.items.filter { it.relativePath == relativePath && it.problem.line > 0 }.map {
+            LineMarker(it.problem.line - 1, it.problem.column - 1, it.problem.severity == ProblemSeverity.Error, it.problem.message)
+        }
+
+    /** Opens the file of a Problems entry at its line. */
+    fun openProblem(item: ProblemItem) {
+        val relative = item.relativePath ?: return
+        val workspace = session.current.value ?: return
+        viewModelScope.launch {
+            val ref = documents.tabs.value.firstOrNull { it.relativePath == relative }?.document?.ref
+                ?: resolve(workspace, relative)
+                ?: return@launch _events.send(EditorEvent.FileMissing(relative.substringAfterLast('/')))
+            val line = (item.problem.line - 1).coerceAtLeast(0)
+            val column = (item.problem.column - 1).coerceAtLeast(0)
+            openAt(ref, relative.substringAfterLast('/'), relative, line, column)
+        }
+    }
+
+    /** The file at [relative] (a/b/c.h) inside [workspace], or null if it does not exist. */
+    private suspend fun resolve(workspace: Workspace, relative: String): FileRef? {
+        var dir = workspace.root
+        val parts = relative.split('/').filter { it.isNotEmpty() }
+        for ((i, part) in parts.withIndex()) {
+            val entry = runCatching { fs.list(dir) }.getOrNull()?.firstOrNull { it.name == part } ?: return null
+            if (i == parts.lastIndex) return entry.ref.takeIf { !entry.isDirectory }
+            dir = entry.ref
+        }
+        return null
     }
 
     private suspend fun restoreTabs(workspace: Workspace) {

@@ -12,6 +12,7 @@ import tech.zakomi.zakdroid.remote.protocol.Limits
 import tech.zakomi.zakdroid.remote.protocol.Messages
 import tech.zakomi.zakdroid.remote.protocol.ProtocolException
 import tech.zakomi.zakdroid.remote.protocol.RunStarted
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
 import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.NoRouteToHostException
@@ -23,7 +24,7 @@ import java.util.concurrent.Executor
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 
-/** What the Coder shows and does. All calls arrive on the endpoint's callback executor. */
+/** What the Developer shows and does. All calls arrive on the endpoint's callback executor. */
 interface CoderListener {
     fun onCompareWords(words: List<String>) {}
     fun onPaired(runner: TrustedPeer) {}
@@ -31,10 +32,18 @@ interface CoderListener {
     fun onResize(columns: Int, rows: Int) {}
     /** Keys typed on the Runner, for the program's stdin. */
     fun onInput(data: ByteArray) {}
+    /** The Runner asks to swap roles; answer with [CoderEndpoint.answerSwap]. */
+    fun onSwapRequested() {}
+    /**
+     * Both agreed to swap: start listening as the Runner, then call [CoderEndpoint.sendSwapReady]
+     * with the port. [runner] (authenticated by this connection) becomes the Developer.
+     */
+    fun onSwapAgreed(runner: TrustedPeer) {}
+    fun onSwapRefused(answer: SwapAnswer) {}
     fun onClosed(reason: CloseReason) {}
 }
 
-/** How the Coder proves it may connect. */
+/** How the Developer proves it may connect. */
 sealed interface Credential {
     /** From the QR code: the Runner's certificate is pinned, the token is single-use. */
     class Token(val token: ByteArray, val fingerprint: ByteArray) : Credential
@@ -44,7 +53,7 @@ sealed interface Credential {
     class Trusted(val fingerprint: ByteArray) : Credential
 }
 
-/** The Coder side: connects to one Runner and mirrors the Run session to it. */
+/** The Developer side: connects to one Runner and mirrors the Run session to it. */
 class CoderEndpoint(
     private val identity: PeerIdentity,
     local: Hello,
@@ -160,6 +169,14 @@ class CoderEndpoint(
         }
     }
 
+    /** After an agreed swap: this device now listens as the Runner on [port]; the peer connects to it. */
+    fun sendSwapReady(port: Int) {
+        synchronized(lock) {
+            if (!paired || !swapAgreed) return
+            connection?.send(Messages.swapReady(port))
+        }
+    }
+
     fun sendExit(code: Int, millis: Long) = sendPaired { Messages.exit(Exit(code, millis.coerceAtLeast(0))) }
 
     private inline fun sendPaired(frame: () -> Frame) {
@@ -236,6 +253,15 @@ class CoderEndpoint(
             else -> unexpected(frame)
         }
     }
+
+    override fun deliverSwapRequested() = listener.onSwapRequested()
+
+    override fun deliverSwapAgreed() {
+        val peer = synchronized(lock) { TrustedPeer(Fingerprints.hex(runnerFingerprint), runnerHello?.deviceName.orEmpty(), host, port) }
+        listener.onSwapAgreed(peer)
+    }
+
+    override fun deliverSwapRefused(answer: SwapAnswer) = listener.onSwapRefused(answer)
 
     override fun deliverClosed(reason: CloseReason) {
         synchronized(lock) { stage = Stage.HELLO }

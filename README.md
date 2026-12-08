@@ -56,6 +56,8 @@ Requirements / المتطلبات: Android 8.0+, arm64 (or x86_64), about 400 MB
   - Touch key row: Esc, Tab, sticky Ctrl/Alt, arrows, Home/End, PgUp/PgDn, symbols.
 - **Run:**
   - `clang -g -Wall -Wextra -std=c17` (C), `clang++ … -std=c++20` (C++), `python3 -u` (Python).
+  - Separate **Build** (Ctrl+F9) and **Run** (Ctrl+F10; F5 builds and runs) buttons; unchanged files are not recompiled (hash-based binary cache).
+  - Compiler errors and warnings appear in a **Problems** list and are underlined in the editor.
   - Each run ends by printing the **exit code and execution time**. AddressSanitizer is intentionally off (poor musl support).
 - **Toolchain installer:**
   - Pinned Alpine **3.24.3** (SHA-256 checked); packages `build-base clang python3 py3-pip`.

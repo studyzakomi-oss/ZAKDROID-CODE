@@ -22,7 +22,7 @@ enum class AuthMethod(val code: Int) {
     TOKEN(1),
     /** The 8-character code typed by hand; followed by the fingerprint-words check. */
     CODE(2),
-    /** A Coder whose certificate the Runner already trusts (paired before). */
+    /** A Developer whose certificate the Runner already trusts (paired before). */
     TRUSTED(3);
 
     companion object {
@@ -46,10 +46,26 @@ enum class ErrorCode(val code: Int) {
 }
 
 enum class ByeReason(val code: Int) {
-    CLOSED(0), IDLE(1), LEFT_SCREEN(2);
+    CLOSED(0), IDLE(1), LEFT_SCREEN(2),
+
+    /** Roles were swapped: the other device connects again in the new direction. */
+    SWAP(3);
 
     companion object {
         fun of(code: Int) = entries.firstOrNull { it.code == code } ?: CLOSED
+    }
+}
+
+/** Answer to "Swap roles?". */
+enum class SwapAnswer(val code: Int) {
+    DECLINED(0),
+    ACCEPTED(1),
+
+    /** The device that would become the Developer has no toolchain installed. */
+    NO_TOOLCHAIN(2);
+
+    companion object {
+        fun of(code: Int) = entries.firstOrNull { it.code == code } ?: throw ProtocolException("unknown swap answer $code")
     }
 }
 
@@ -110,6 +126,25 @@ object Messages {
     fun bye(reason: ByeReason) = Frame(FrameType.BYE, byteArrayOf(reason.code.toByte()))
 
     fun parseBye(f: Frame) = parse(f, FrameType.BYE) { ByeReason.of(readUnsignedByte()) }
+
+    fun swapRequest() = Frame(FrameType.SWAP_REQUEST)
+
+    fun parseSwapRequest(f: Frame) = parse(f, FrameType.SWAP_REQUEST) { }
+
+    fun swapAnswer(answer: SwapAnswer) = Frame(FrameType.SWAP_ANSWER, byteArrayOf(answer.code.toByte()))
+
+    fun parseSwapAnswer(f: Frame) = parse(f, FrameType.SWAP_ANSWER) { SwapAnswer.of(readUnsignedByte()) }
+
+    fun swapReady(port: Int): Frame {
+        require(port in 1..65535)
+        return frame(FrameType.SWAP_READY) { writeShort(port) }
+    }
+
+    fun parseSwapReady(f: Frame) = parse(f, FrameType.SWAP_READY) {
+        val port = readUnsignedShort()
+        if (port == 0) throw ProtocolException("bad swap port")
+        port
+    }
 
     fun confirm(accepted: Boolean) = Frame(FrameType.CONFIRM, byteArrayOf(if (accepted) 1 else 0))
 

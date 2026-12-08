@@ -38,7 +38,7 @@ class MenuEntry(val label: String, val shortcut: String? = null, val enabled: Bo
 
 /** VS Code's menu bar (File, Edit) above the workbench. */
 @Composable
-fun MenuBar(file: List<MenuEntry>, edit: List<MenuEntry>, modifier: Modifier = Modifier) {
+fun MenuBar(file: List<MenuEntry>, edit: List<MenuEntry>, build: List<MenuEntry>, modifier: Modifier = Modifier) {
     val colors = WorkbenchTheme
     Row(
         modifier.fillMaxWidth().height(30.dp).background(colors.activityBar),
@@ -46,6 +46,7 @@ fun MenuBar(file: List<MenuEntry>, edit: List<MenuEntry>, modifier: Modifier = M
     ) {
         Menu(stringResource(R.string.menu_file), file)
         Menu(stringResource(R.string.menu_edit), edit)
+        Menu(stringResource(R.string.menu_build), build)
     }
 }
 

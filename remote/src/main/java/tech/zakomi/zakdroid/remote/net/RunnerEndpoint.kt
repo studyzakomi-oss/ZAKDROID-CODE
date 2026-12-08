@@ -11,6 +11,7 @@ import tech.zakomi.zakdroid.remote.protocol.Hello
 import tech.zakomi.zakdroid.remote.protocol.Limits
 import tech.zakomi.zakdroid.remote.protocol.Messages
 import tech.zakomi.zakdroid.remote.protocol.Resize
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.security.MessageDigest
@@ -21,19 +22,29 @@ import javax.net.ssl.SSLSocket
 
 /** What the Runner screen shows. All calls arrive on the endpoint's callback executor. */
 interface RunnerListener {
-    /** Manual pairing: show these words and ask the user whether the Coder shows the same. */
+    /** Manual pairing: show these words and ask the user whether the Developer shows the same. */
     fun onCompareWords(words: List<String>) {}
     fun onPaired(coderName: String) {}
     fun onRunStarted(title: String) {}
     fun onOutput(data: ByteArray) {}
     fun onExit(code: Int, millis: Long) {}
-    /** The connection ended; the Runner keeps listening for the next Coder. */
+    /** The Developer asks to swap roles; answer with [RunnerEndpoint.answerSwap]. */
+    fun onSwapRequested() {}
+    /** Both agreed; the Developer is starting to listen as the Runner. */
+    fun onSwapAgreed() {}
+    fun onSwapRefused(answer: SwapAnswer) {}
+    /**
+     * The old Developer now listens as the Runner at [developer] (host, port; its certificate is
+     * the one this connection authenticated). This connection is closed; connect to it as the Developer.
+     */
+    fun onSwapReady(developer: TrustedPeer) {}
+    /** The connection ended; the Runner keeps listening for the next Developer. */
     fun onClosed(reason: CloseReason) {}
 }
 
 /**
  * The Runner side: listens on one TCP port (TLS 1.3, client certificate required), lets one
- * Coder in at a time after it proves it holds the QR token, the typed code (plus matching
+ * Developer in at a time after it proves it holds the QR token, the typed code (plus matching
  * words) or a certificate paired before, then shows the Run session's bytes and sends the
  * keyboard back.
  */
@@ -80,7 +91,7 @@ class RunnerEndpoint(
         disconnect(tech.zakomi.zakdroid.remote.protocol.ByeReason.LEFT_SCREEN)
     }
 
-    /** The terminal on the Runner changed size; the Coder resizes the program's terminal. */
+    /** The terminal on the Runner changed size; the Developer resizes the program's terminal. */
     fun sendResize(columns: Int, rows: Int) {
         val r = Resize(columns.coerceIn(1, Limits.MAX_TERMINAL_SIDE), rows.coerceIn(1, Limits.MAX_TERMINAL_SIDE))
         synchronized(lock) {
@@ -143,7 +154,7 @@ class RunnerEndpoint(
         }
         synchronized(lock) {
             if (connection != null) {
-                // One Coder at a time: tell this one and close it.
+                // One Developer at a time: tell this one and close it.
                 val busy = FrameConnection(socket, "busy", onFrame = {}, onClosed = {})
                 busy.start()
                 busy.sendAndClose(Messages.error(ErrorInfo(ErrorCode.BUSY)))
@@ -247,9 +258,23 @@ class RunnerEndpoint(
                 activity()
                 callbacks.execute { listener.onExit(exit.code, exit.millis) }
             }
+            FrameType.SWAP_READY -> {
+                if (!swapAgreed) unexpected(frame)
+                val port = Messages.parseSwapReady(frame)
+                val host = connection?.remoteHost ?: throw tech.zakomi.zakdroid.remote.protocol.ProtocolException("no peer address")
+                val developer = TrustedPeer(Fingerprints.hex(coderFingerprint), peer?.deviceName.orEmpty(), host, port)
+                finish(CloseReason.Swapped, Messages.bye(tech.zakomi.zakdroid.remote.protocol.ByeReason.SWAP))
+                callbacks.execute { listener.onSwapReady(developer) }
+            }
             else -> unexpected(frame)
         }
     }
+
+    override fun deliverSwapRequested() = listener.onSwapRequested()
+
+    override fun deliverSwapAgreed() = listener.onSwapAgreed()
+
+    override fun deliverSwapRefused(answer: SwapAnswer) = listener.onSwapRefused(answer)
 
     override fun deliverClosed(reason: CloseReason) {
         synchronized(lock) { stage = Stage.HELLO }

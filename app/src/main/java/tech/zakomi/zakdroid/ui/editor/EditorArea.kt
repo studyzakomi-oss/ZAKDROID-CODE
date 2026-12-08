@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Hardware
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
@@ -140,16 +141,19 @@ fun EditorArea(
 }
 
 /**
- * The Run button at the end of the tab row (VS Code's position).
+ * The Build (hammer) and Run (play) buttons at the end of the tab row, next to each other.
  *
- * @param visible only when the active file can be run (C, C++, Python).
+ * @param visible only when the active file can be built and run (C, C++, Python).
  * @param busy a run is being prepared or a program started by Run is still running.
+ * @param building a build (Build, or the build step of Run) is running.
  * @param onRunOnSecondScreen shown in the dropdown only when a Runner is connected (Remote Control).
  */
 class RunButtonState(
     val visible: Boolean,
     val busy: Boolean,
     val onRun: () -> Unit,
+    val building: Boolean = false,
+    val onBuild: () -> Unit = {},
     val onStop: () -> Unit,
     val onRunHere: () -> Unit = onRun,
     val onRunOnSecondScreen: (() -> Unit)? = null,
@@ -181,8 +185,28 @@ private fun RunActions(run: RunButtonState) {
     val stopLabel = stringResource(R.string.run_stop)
     val runningLabel = stringResource(R.string.run_running)
     var menu by remember { mutableStateOf(false) }
+    val buildLabel = stringResource(R.string.command_build)
     Row(Modifier.fillMaxHeight().background(colors.tabBar), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(1.dp).fillMaxHeight().background(colors.border))
+        // Build: compile only (Ctrl+F9). Theme text color; the accent ring while it builds.
+        Box(
+            Modifier
+                .size(40.dp)
+                .clickable(onClickLabel = buildLabel, onClick = run.onBuild)
+                .semantics {
+                    contentDescription = buildLabel
+                    role = Role.Button
+                    if (run.building) stateDescription = runningLabel
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (run.building) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = colors.accentText, strokeWidth = 2.dp)
+                Icon(Icons.Outlined.Hardware, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(13.dp))
+            } else {
+                Icon(Icons.Outlined.Hardware, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            }
+        }
         Box(
             Modifier
                 .size(40.dp)

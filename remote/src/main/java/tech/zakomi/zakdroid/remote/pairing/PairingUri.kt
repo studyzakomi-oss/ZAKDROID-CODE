@@ -5,7 +5,7 @@ import java.net.InetAddress
 /**
  * Contents of the Runner's QR code:
  * `zakdroid-pair:1?h=<IPv4>&p=<port>&t=<32 hex token>&f=<64 hex SHA-256 of the Runner's certificate>&v=<appVersionCode>`.
- * The Coder pins `f` during TLS and sends `t` as its AUTH secret.
+ * The Developer pins `f` during TLS and sends `t` as its AUTH secret.
  */
 data class PairingUri(
     val host: String,
@@ -43,7 +43,7 @@ data class PairingUri(
             return PairingUri(host, port, token, fingerprint, version)
         }
 
-        /** Dotted-quad IPv4 only (no host names: the QR code must not make the Coder do DNS lookups). */
+        /** Dotted-quad IPv4 only (no host names: the QR code must not make the Developer do DNS lookups). */
         fun isIpv4Literal(host: String): Boolean {
             val parts = host.split('.')
             return parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all(Char::isDigit) && p.toInt() <= 255 && (p == "0" || !p.startsWith("0")) }

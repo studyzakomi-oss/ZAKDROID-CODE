@@ -4,6 +4,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import tech.zakomi.zakdroid.core.workspace.StoragePaths
+import tech.zakomi.zakdroid.runtime.RunTimings
 import tech.zakomi.zakdroid.runtime.RuntimeManager
 import tech.zakomi.zakdroid.state.OpenDocumentsStore
 import tech.zakomi.zakdroid.state.WorkspaceSession
@@ -21,4 +22,5 @@ interface DebugTestHooks {
     fun documents(): OpenDocumentsStore
     fun paths(): StoragePaths
     fun session(): WorkspaceSession
+    fun runTimings(): RunTimings
 }

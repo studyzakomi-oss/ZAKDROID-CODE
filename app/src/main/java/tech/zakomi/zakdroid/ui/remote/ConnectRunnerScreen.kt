@@ -50,7 +50,7 @@ import tech.zakomi.zakdroid.remote.pairing.PairingUri
 import tech.zakomi.zakdroid.ui.settings.ScreenScaffold
 
 /**
- * The Coder's "Connect to a Runner": scan the Runner's QR code, enter IP, port and code by
+ * The Developer's "Connect to a Runner": scan the Runner's QR code, enter IP, port and code by
  * hand, or pick a Runner found on the network or paired before.
  */
 @Composable
@@ -193,6 +193,7 @@ private fun StatusArea(state: RemoteCoder.State, coder: RemoteCoder) {
                 color = colors.success,
             )
             Text(stringResource(R.string.remote_connected_hint, state.runnerName), color = colors.textSecondary, fontSize = 13.sp)
+            OutlinedButton(onClick = coder::requestSwap) { Text(stringResource(R.string.remote_swap)) }
             OutlinedButton(onClick = coder::disconnect) { Text(stringResource(R.string.remote_disconnect)) }
         }
         is RemoteCoder.State.Failed -> closeReasonText(state.reason)?.let { text ->

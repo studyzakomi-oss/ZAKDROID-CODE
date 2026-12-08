@@ -19,7 +19,7 @@ data class FoundRunner(val name: String, val host: String, val port: Int, val fi
 
 /**
  * mDNS service discovery (`_zakdroid._tcp`). The Runner advertises while its screen is in the
- * foreground; the Coder searches while its Connect screen is open, holding a multicast lock
+ * foreground; the Developer searches while its Connect screen is open, holding a multicast lock
  * only for that time. Networks that isolate clients (common on university Wi-Fi) block it.
  */
 class Discovery(context: Context) {

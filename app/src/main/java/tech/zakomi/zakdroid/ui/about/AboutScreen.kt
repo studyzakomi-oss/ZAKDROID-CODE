@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.font.FontFamily
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,6 +46,7 @@ fun AboutScreen(onBack: () -> Unit, diagnostics: DiagnosticsViewModel = hiltView
     val colors = WorkbenchTheme
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.about_diagnostics_copied)
+    val timings by diagnostics.timings.collectAsStateWithLifecycle()
     ScreenScaffold(title = stringResource(R.string.about_title), onBack = onBack) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().background(colors.editor).padding(padding),
@@ -72,6 +76,20 @@ fun AboutScreen(onBack: () -> Unit, diagnostics: DiagnosticsViewModel = hiltView
                             Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
                         }
                     }) { Text(stringResource(R.string.about_copy_diagnostics)) }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.about_run_timings),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                        modifier = Modifier.fillMaxWidth().semantics { heading() },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    if (timings.isEmpty()) {
+                        Text(stringResource(R.string.about_run_timings_none), color = colors.textSecondary, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                    }
+                    timings.forEach {
+                        Text(it.describe(), color = colors.textSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
+                    }
                     Spacer(Modifier.height(24.dp))
                     Text(
                         stringResource(R.string.about_third_party),

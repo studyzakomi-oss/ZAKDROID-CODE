@@ -16,7 +16,7 @@
 | `:editor` | `tech.zakomi.zakdroid.editor` | sora-editor in Compose (`CodeEditorPane`), `EditorController` (undo/redo, find/replace, cursor), `FindReplaceBar`, TextMate registry (`TextMateSetup`) with VS Code grammars and the "zakomi Dark" theme (Dark Modern token colors), `EditorDocument` + `DocumentLoader` (UTF-8, BOM, CRLF, binary detection, 8 MB limit) |
 | `:terminal` | `tech.zakomi.zakdroid.terminal` | `TerminalSessionManager` (sessions outlive the UI), `TerminalPane` (Termux `TerminalView` in Compose), `ExtraKeysRow` (Esc, Tab, sticky Ctrl/Alt, arrows, Home/End, PgUp/PgDn, symbols), `TerminalPalette` |
 | `:runtime` | `tech.zakomi.zakdroid.runtime` | `RuntimeManager` API, `RuntimeState`, `RunScript` (build + run + exit code + timing), `WorkspaceStager` (SAF → staging copy). Flavor `full`: PRoot + Alpine installer |
-| `:remote` | `tech.zakomi.zakdroid.remote` | Remote Control: frame protocol, pairing (one-time token/code, fingerprints, words), TLS 1.3 endpoints for Runner and Coder, Android Keystore identity, trusted devices, mDNS discovery, `RemoteCoder` (mirrors Run sessions), `RunnerSession`. See `docs/REMOTE_CONTROL.md` |
+| `:remote` | `tech.zakomi.zakdroid.remote` | Remote Control: frame protocol, pairing (one-time token/code, fingerprints, words), TLS 1.3 endpoints for Runner and Developer, Android Keystore identity, trusted devices, mDNS discovery, `RemoteCoder` (mirrors Run sessions), `RunnerSession`. See `docs/REMOTE_CONTROL.md` |
 | `:app` | `tech.zakomi.zakdroid` | Activity, branded splash, workbench UI, ViewModels, Settings, About, Remote Control screens (`ui/remote`) |
 | `:termux-terminal-*` | `com.termux.*` | Vendored Apache-2.0 sources (see `third_party/termux/README.md`) |
 

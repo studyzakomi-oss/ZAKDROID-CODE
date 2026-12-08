@@ -18,6 +18,7 @@ import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.SettingsRepository
 import tech.zakomi.zakdroid.core.settings.ThemeId
 import tech.zakomi.zakdroid.editor.textmate.TextMateSetup
+import tech.zakomi.zakdroid.remote.android.RoleSwap
 import tech.zakomi.zakdroid.terminal.TerminalPalette
 import tech.zakomi.zakdroid.terminal.TerminalSessionManager
 import androidx.compose.ui.graphics.toArgb
@@ -29,6 +30,7 @@ class AppViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val textMate: TextMateSetup,
     private val terminals: TerminalSessionManager,
+    roleSwap: RoleSwap,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings?> = settingsRepository.settings
@@ -49,6 +51,10 @@ class AppViewModel @Inject constructor(
             val elapsed = System.currentTimeMillis() - started
             if (elapsed < MIN_SPLASH_MS) delay(MIN_SPLASH_MS - elapsed)
             _ready.value = true
+        }
+        // Swap roles (Remote Control): show Runner mode or the workbench on this device.
+        viewModelScope.launch {
+            roleSwap.runnerMode.collect { runner -> settingsRepository.update { it.copy(runnerMode = runner) } }
         }
         viewModelScope.launch {
             settingsRepository.settings.map { it.theme }.distinctUntilChanged().collect { applyTheme(it) }

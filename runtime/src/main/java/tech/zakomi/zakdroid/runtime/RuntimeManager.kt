@@ -36,6 +36,35 @@ interface RuntimeManager {
     /** An interactive login shell. Requires [RuntimeState.Ready]. */
     fun shell(title: String, guestWorkDir: String): ShellSpec
 
-    /** Builds (C/C++) and runs a file, printing exit code and timings. Requires [RuntimeState.Ready]. */
-    fun run(target: RunTarget): ShellSpec
+    /**
+     * Compiles and links (C/C++) or syntax-checks (Python) [target] without running it.
+     * The compiler is skipped when the last successful build of the same inputs is current
+     * (see [BuildCache]). Requires [RuntimeState.Ready].
+     */
+    suspend fun build(target: RunTarget): BuildResult
+
+    /** True if Run can start [target] without building it first. */
+    suspend fun isBuilt(target: RunTarget): Boolean
+
+    /**
+     * Starts [target] in a terminal: the built binary (C/C++, see [build]) or `python3 -u`.
+     * Prints the exit code and execution time. Requires [RuntimeState.Ready].
+     */
+    fun run(target: RunTarget): RunLaunch
 }
+
+/** Result of [RuntimeManager.build]. [output] is the compiler output without timing markers. */
+data class BuildResult(
+    val success: Boolean,
+    val cached: Boolean,
+    val problems: List<Problem>,
+    val output: String,
+    val timing: RunTiming,
+)
+
+/**
+ * A program started by [RuntimeManager.run]. [programStarted] waits until the program is about
+ * to start and returns the device uptime (ms, as SystemClock.elapsedRealtime) at that moment,
+ * or null if it did not start within a minute.
+ */
+class RunLaunch(val spec: ShellSpec, val programStarted: suspend () -> Long?)

@@ -8,8 +8,8 @@ import javax.inject.Singleton
 /** Devices paired before, for both roles. Shown, and removable, in Settings → Remote Control. */
 @Singleton
 class RemoteDevices @Inject constructor(@ApplicationContext context: Context) {
-    /** Runners this device (as Coder) may reconnect to without a new QR code. */
+    /** Runners this device (as Developer) may reconnect to without a new QR code. */
     val runners = PrefsTrustStore(context, "remote_trusted_runners")
-    /** Coders this device (as Runner) lets in without a new QR code. */
+    /** Developers this device (as Runner) lets in without a new QR code. */
     val coders = PrefsTrustStore(context, "remote_trusted_coders")
 }

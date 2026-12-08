@@ -4,10 +4,23 @@ All notable changes to zakdroid-code. The format follows [Keep a Changelog](http
 Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md).
 
 ## [Unreleased]
+
+## [0.1.8] - 2026-12-08
+### Added
+- **Build and Run as separate buttons** (like Code::Blocks): a hammer **Build** button next to **Run** in the editor title bar. Build compiles only and shows "Build succeeded" or the errors; Python Build is a syntax check (`python3 -m py_compile`). Run builds first when the program is missing or out of date, and does not run when the build fails. Shortcuts: Ctrl+F9 Build, Ctrl+F10 Run, F5 Build and Run; also in the Command Palette and the new **Build** menu.
+- **Problems list:** clang/gcc errors, warnings and linker errors, and Python errors, are parsed into a list (file, line, message) next to the Terminal tab. Tapping one opens the file at that line. Error and warning lines are underlined in the editor.
+- **Run timings** in Settings → About (and the diagnostics report): staging, PRoot start, compile, link and program start for each Build and Run.
+- **Remote Control: Swap roles.** Either paired device can swap Developer and Runner; the other confirms, the trusted pairing is reused (no new QR) and the connection is re-established in the new direction. Blocked, with an Install toolchain button, when the new Developer has no toolchain. Protocol version 2.
+
+### Changed
+- **Run is much faster on repeat runs:** the binary is cached by a SHA-256 of the source, its local headers, the compiler, the flags and the toolchain version, so an unchanged file starts without starting PRoot to compile. The build and run scripts no longer start helper processes (`date`, `cut`, `awk`) under PRoot, and the build output lives in a persistent folder instead of being recreated on every Run.
+- Remote Control: the role "Coder" is now called **Developer** everywhere (English and Arabic UI, docs).
+
+## [0.1.7] - 2026-12-07
 ### Added
 - **Pick up where you left off:** on start the app reopens the last folder, its tabs in the same order, and the active file at the same cursor and scroll position. If Android revoked access to a folder, one message offers a "Grant access" button that opens the folder picker at that folder.
 - **Menu bar** (File: New File, Open Folder, Save, Save All, Close Editor; Edit: Undo, Redo, Cut, Copy, Paste, Find, Replace) and a **Save** button next to Run while the file has unsaved changes. With a hardware keyboard, Ctrl+C/X/V/A/Z/Y (and Ctrl+Shift+Z) work in the editor; in the terminal Ctrl+C still interrupts the program.
-- **Remote Control** (Settings → Remote Control; guide in `docs/REMOTE_CONTROL.md`): show a program's terminal on a second device, such as a tablet next to your phone. The program runs on the phone (the Coder); only its terminal travels, over TLS 1.3 on the local network. The second device turns on "Use this device as a Runner" and shows a QR code; the Coder scans it (or enters IP, port and code, then both screens compare five words). The Runner's keyboard types into the program and the terminal takes the Runner's size. Paired devices are remembered and can be removed. The Runner needs no toolchain. Run's arrow menu gains "Run on second screen", and the Command Palette gains Connect, Disconnect and Run on Second Screen.
+- **Remote Control** (Settings → Remote Control; guide in `docs/REMOTE_CONTROL.md`): show a program's terminal on a second device, such as a tablet next to your phone. The program runs on the phone (the Developer); only its terminal travels, over TLS 1.3 on the local network. The second device turns on "Use this device as a Runner" and shows a QR code; the Developer scans it (or enters IP, port and code, then both screens compare five words). The Runner's keyboard types into the program and the terminal takes the Runner's size. Paired devices are remembered and can be removed. The Runner needs no toolchain. Run's arrow menu gains "Run on second screen", and the Command Palette gains Connect, Disconnect and Run on Second Screen.
 - **Focus Run**: the terminal Panel has a Maximize/Restore button (VS Code's "Maximize Panel Size"). The new setting "On Run: maximize the terminal" (on by default) opens the terminal at full height when you tap Run; Back, Restore or Ctrl+J returns to the editor while the program keeps running. The splitter height is remembered separately for portrait and landscape. New commands: Toggle Maximized Panel, Focus Terminal, Focus Editor.
 - VS Code essentials (milestone V1; full comparison in `docs/VSCODE_COMPARISON.md`):
   - **Command Palette** (Ctrl+Shift+P, F1), **Quick Open** (Ctrl+P), **Go to Line** (Ctrl+G) and **Go to Symbol in File** (Ctrl+Shift+O) in one picker; type `>`, `:` or `@` to switch.

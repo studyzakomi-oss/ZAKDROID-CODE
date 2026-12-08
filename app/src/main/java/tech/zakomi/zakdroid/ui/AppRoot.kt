@@ -17,6 +17,9 @@ import tech.zakomi.zakdroid.core.designsystem.ZakdroidTheme
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.ui.remote.ConnectRunnerScreen
 import tech.zakomi.zakdroid.ui.remote.RunnerScreen
+import tech.zakomi.zakdroid.ui.remote.DeveloperSwapViewModel
+import tech.zakomi.zakdroid.ui.remote.SwapPrompt
+import tech.zakomi.zakdroid.remote.android.RemoteCoder
 import tech.zakomi.zakdroid.ui.about.AboutScreen
 import tech.zakomi.zakdroid.ui.settings.SettingsScreen
 import tech.zakomi.zakdroid.ui.splash.BrandSplash
@@ -59,6 +62,7 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
             )
             return@ZakdroidTheme
         }
+        if (BuildConfig.REMOTE_CONTROL) DeveloperSwapPrompt()
         BackHandler(enabled = screen != Screen.Workbench) {
             screen = when (screen) {
                 Screen.About -> Screen.Settings
@@ -84,4 +88,18 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
             }
         }
     }
+}
+
+/** "Swap roles" dialogs on the Developer, over whatever screen is shown. */
+@Composable
+private fun DeveloperSwapPrompt(viewModel: DeveloperSwapViewModel = hiltViewModel()) {
+    val swap by viewModel.swap.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SwapPrompt(
+        state = swap,
+        peer = (state as? RemoteCoder.State.Connected)?.runnerName.orEmpty(),
+        becomesDeveloper = false,
+        onAnswer = viewModel.coder::answerSwap,
+        onDismiss = viewModel.coder::dismissSwap,
+    )
 }

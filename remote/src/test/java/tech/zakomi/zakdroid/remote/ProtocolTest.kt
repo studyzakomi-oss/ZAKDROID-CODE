@@ -21,6 +21,8 @@ import tech.zakomi.zakdroid.remote.protocol.Messages
 import tech.zakomi.zakdroid.remote.protocol.ProtocolException
 import tech.zakomi.zakdroid.remote.protocol.Resize
 import tech.zakomi.zakdroid.remote.protocol.RunStarted
+import tech.zakomi.zakdroid.remote.protocol.ByeReason
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -43,6 +45,39 @@ class ProtocolTest {
         assertEquals(true, Messages.parseConfirm(roundTrip(Messages.confirm(true))))
         val output = ByteArray(Limits.MAX_OUTPUT_CHUNK) { (it % 251).toByte() }
         assertArrayEquals(output, roundTrip(Messages.data(FrameType.OUTPUT, output)).payload)
+    }
+
+    @Test
+    fun swapMessagesSurviveEncodeAndDecode() {
+        Messages.parseSwapRequest(roundTrip(Messages.swapRequest()))
+        SwapAnswer.entries.forEach { assertEquals(it, Messages.parseSwapAnswer(roundTrip(Messages.swapAnswer(it)))) }
+        assertEquals(1, Messages.parseSwapReady(roundTrip(Messages.swapReady(1))))
+        assertEquals(65535, Messages.parseSwapReady(roundTrip(Messages.swapReady(65535))))
+        assertEquals(ByeReason.SWAP, Messages.parseBye(roundTrip(Messages.bye(ByeReason.SWAP))))
+    }
+
+    @Test
+    fun malformedSwapMessagesAreRejected() {
+        // SWAP_REQUEST carries nothing.
+        assertThrows(ProtocolException::class.java) { Frame(FrameType.SWAP_REQUEST, byteArrayOf(0)) }
+        // Unknown answer.
+        assertThrows(ProtocolException::class.java) { Messages.parseSwapAnswer(Frame(FrameType.SWAP_ANSWER, byteArrayOf(9))) }
+        assertThrows(ProtocolException::class.java) { Messages.parseSwapAnswer(Frame(FrameType.SWAP_ANSWER)) }
+        // Port 0 and a truncated port.
+        assertThrows(ProtocolException::class.java) { Messages.parseSwapReady(Frame(FrameType.SWAP_READY, byteArrayOf(0, 0))) }
+        assertThrows(ProtocolException::class.java) { Messages.parseSwapReady(Frame(FrameType.SWAP_READY, byteArrayOf(1))) }
+        assertThrows(IllegalArgumentException::class.java) { Messages.swapReady(0) }
+        assertThrows(IllegalArgumentException::class.java) { Messages.swapReady(70000) }
+        // Wrong type.
+        assertThrows(ProtocolException::class.java) { Messages.parseSwapReady(Messages.swapRequest()) }
+    }
+
+    @Test
+    fun swapNeedsTheNewProtocolVersion() {
+        assertEquals(2, Limits.PROTOCOL_VERSION)
+        assertEquals(30, FrameType.SWAP_REQUEST.code)
+        assertEquals(31, FrameType.SWAP_ANSWER.code)
+        assertEquals(32, FrameType.SWAP_READY.code)
     }
 
     @Test

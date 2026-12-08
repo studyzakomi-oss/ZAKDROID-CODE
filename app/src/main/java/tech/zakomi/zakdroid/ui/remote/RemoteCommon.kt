@@ -14,7 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import tech.zakomi.zakdroid.R
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
+import tech.zakomi.zakdroid.remote.android.SwapState
 import tech.zakomi.zakdroid.remote.net.CloseReason
 
 /** The user-facing text for why a Remote Control connection ended. */
@@ -50,7 +53,66 @@ fun closeReasonText(reason: CloseReason): String? = when (reason) {
     CloseReason.Idle -> stringResource(R.string.remote_error_idle)
     CloseReason.PeerLeft -> stringResource(R.string.remote_error_left)
     CloseReason.Protocol -> stringResource(R.string.remote_error_protocol)
-    CloseReason.Local -> null
+    CloseReason.Local, CloseReason.Swapped -> null
+}
+
+/**
+ * Dialogs of "Swap roles" on either device. [peer] is the other device's name; [becomesDeveloper]:
+ * this device would become the Developer (it is the Runner now). [toolchainProgress] is shown
+ * while the toolchain installs after [onInstallToolchain].
+ */
+@Composable
+fun SwapPrompt(
+    state: SwapState,
+    peer: String,
+    becomesDeveloper: Boolean,
+    onAnswer: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onInstallToolchain: (() -> Unit)? = null,
+    toolchainProgress: String? = null,
+) {
+    when (state) {
+        SwapState.Incoming -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.remote_swap_title)) },
+            text = {
+                Text(stringResource(if (becomesDeveloper) R.string.remote_swap_incoming_to_developer else R.string.remote_swap_incoming_to_runner, peer))
+            },
+            confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.remote_swap_accept)) } },
+            dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.remote_swap_decline)) } },
+        )
+        is SwapState.Refused -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.remote_swap)) },
+            text = { Text(stringResource(if (state.toolchainMissing) R.string.remote_swap_other_no_toolchain else R.string.remote_swap_declined, peer)) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_close)) } },
+        )
+        SwapState.NeedsToolchain -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.remote_swap)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.remote_swap_needs_toolchain))
+                    toolchainProgress?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                }
+            },
+            confirmButton = {
+                if (onInstallToolchain != null && toolchainProgress == null) {
+                    TextButton(onClick = onInstallToolchain) { Text(stringResource(R.string.remote_swap_install)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_close)) } },
+        )
+        SwapState.Asking, SwapState.Switching, SwapState.None -> Unit
+    }
+}
+
+/** One line under the top bar while a swap waits for the other device or reconnects; null when idle. */
+@Composable
+fun swapStatusText(state: SwapState): String? = when (state) {
+    SwapState.Asking -> stringResource(R.string.remote_swap_asking)
+    SwapState.Switching -> stringResource(R.string.remote_swap_switching)
+    else -> null
 }
 
 @Composable

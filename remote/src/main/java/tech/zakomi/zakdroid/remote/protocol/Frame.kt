@@ -30,7 +30,14 @@ enum class FrameType(val code: Int, val maxPayload: Int) {
     PING(20, 0),
     PONG(21, 0),
     BYE(22, 1),
-    ERROR(23, 1 + 4 + 4);
+    ERROR(23, 1 + 4 + 4),
+
+    /** Either side: "Swap roles?" Empty. */
+    SWAP_REQUEST(30, 0),
+    /** The answer to SWAP_REQUEST: one [tech.zakomi.zakdroid.remote.protocol.SwapAnswer] byte. */
+    SWAP_ANSWER(31, 1),
+    /** Developer → Runner after an accepted swap: u16 port where the Developer now listens as the Runner. */
+    SWAP_READY(32, 2);
 
     companion object {
         private val byCode = entries.associateBy { it.code }
@@ -40,7 +47,7 @@ enum class FrameType(val code: Int, val maxPayload: Int) {
 
 object Limits {
     /** Bump when the wire format or the handshake changes; both devices must match. */
-    const val PROTOCOL_VERSION = 1
+    const val PROTOCOL_VERSION = 2
     const val MAX_OUTPUT_CHUNK = 16 * 1024
     const val MAX_INPUT_CHUNK = 4 * 1024
     const val MAX_NAME_BYTES = 64

@@ -32,7 +32,7 @@ object Tls {
 
     fun configure(server: SSLServerSocket) {
         server.enabledProtocols = arrayOf(PROTOCOL)
-        // Every Coder must present a certificate; the protocol then decides whether it is allowed.
+        // Every Developer must present a certificate; the protocol then decides whether it is allowed.
         server.needClientAuth = true
     }
 

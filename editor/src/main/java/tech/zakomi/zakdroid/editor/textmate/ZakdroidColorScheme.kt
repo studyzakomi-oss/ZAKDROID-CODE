@@ -30,6 +30,9 @@ class ZakdroidColorScheme(registry: ThemeRegistry) :
         setColor(TEXT_ACTION_WINDOW_BACKGROUND, WIDGET)
         setColor(TEXT_ACTION_WINDOW_ICON_COLOR, TEXT)
         setColor(COMPLETION_WND_CORNER, 0xFF454545.toInt())
+        // Build errors and warnings: the theme's error and warning colors (VS Code squiggles).
+        setColor(PROBLEM_ERROR, 0xFFF85149.toInt())
+        setColor(PROBLEM_WARNING, 0xFFCCA700.toInt())
     }
 
     private companion object {

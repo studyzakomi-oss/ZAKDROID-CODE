@@ -38,6 +38,21 @@ class WorkspaceStager @Inject constructor(
         }
     }
 
+    /**
+     * The workspace-relative path ("src/util.h") of a guest path that [prepare] produced or that
+     * the compiler reported, or null if it lies outside [workspace] (e.g. a system header).
+     */
+    fun relativePath(workspace: Workspace, guestPath: String): String? {
+        if (!guestPath.startsWith(StoragePaths.GUEST_HOME + "/")) return null
+        val host = File(paths.homeDir, guestPath.removePrefix(StoragePaths.GUEST_HOME + "/")).normalize()
+        val root = when (workspace.kind) {
+            WorkspaceKind.Internal -> File((workspace.root as? FileRef.Local)?.path ?: return null)
+            WorkspaceKind.Saf -> File(paths.stagingDir, stagingName(workspace))
+        }.normalize()
+        val relative = host.path.removePrefix(root.path)
+        return relative.takeIf { host.path.startsWith(root.path + File.separator) }?.trimStart(File.separatorChar)?.replace(File.separatorChar, '/')
+    }
+
     private fun stagingName(workspace: Workspace): String {
         val safe = workspace.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40)
         return "$safe-" + Integer.toHexString(workspace.id.hashCode())

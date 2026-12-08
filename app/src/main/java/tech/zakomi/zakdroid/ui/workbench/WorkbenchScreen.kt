@@ -143,6 +143,8 @@ fun WorkbenchScreen(
     val activeKey by editorVm.activeKey.collectAsStateWithLifecycle()
     val loading by editorVm.loading.collectAsStateWithLifecycle()
     val running by editorVm.running.collectAsStateWithLifecycle()
+    val building by editorVm.building.collectAsStateWithLifecycle()
+    val problems by editorVm.problems.collectAsStateWithLifecycle()
     val remote by editorVm.remoteState.collectAsStateWithLifecycle()
     val runner = (remote as? RemoteCoder.State.Connected)?.runnerName
     // A lost Runner connection is reported here too, not only on the Connect screen.
@@ -158,6 +160,8 @@ fun WorkbenchScreen(
     var panelVisible by rememberSaveable { mutableStateOf(false) }
     // Focus Run: the Panel fills the editor area (VS Code's "Maximize Panel Size"). The program keeps running on restore.
     var panelMaximized by rememberSaveable { mutableStateOf(false) }
+    // The panel shows Problems instead of the terminal (after a failed build, or when chosen).
+    var panelProblems by rememberSaveable { mutableStateOf(false) }
     // Panel height while the splitter is dragged; stored per orientation when the drag ends.
     var draggedPanelHeight by remember { mutableStateOf<Float?>(null) }
     var terminalFocusRequest by remember { mutableIntStateOf(0) }
@@ -194,17 +198,35 @@ fun WorkbenchScreen(
                 EditorEvent.RuntimeNotReady -> runtimeSheet = true
                 EditorEvent.NothingToRun -> snackbar.showSnackbar(messages.runNothing)
                 is EditorEvent.UnsupportedRun -> snackbar.showSnackbar(messages.runNotSupported(event.language.displayName))
+                is EditorEvent.BuildSucceeded -> snackbar.showSnackbar(messages.buildSucceeded(event))
+                is EditorEvent.BuildFailed -> {
+                    panelVisible = true
+                    panelMaximized = false
+                    panelProblems = true
+                    snackbar.showSnackbar(messages.buildFailed(event))
+                }
                 EditorEvent.RunStarted -> {
                     panelVisible = true
+                    panelProblems = false
                     if (settings.maximizeTerminalOnRun) panelMaximized = true
                 }
                 // The terminal is on the second screen; the editor stays in view here.
                 is EditorEvent.RunStartedOnRunner -> {
                     panelVisible = true
+                    panelProblems = false
                     snackbar.showSnackbar(messages.runStartedOnRunner(event.runnerName))
                 }
             }
         }
+    }
+    // New build results: underline them in the shown file.
+    val markersVersion by editorVm.markersVersion.collectAsStateWithLifecycle()
+    LaunchedEffect(markersVersion) {
+        editorVm.tabs.value.firstOrNull { it.key == editorVm.activeKey.value }?.let { controller.refreshMarkers(it.document) }
+    }
+    // Closing the folder shows the Welcome page: a maximized panel would hide it.
+    LaunchedEffect(explorer.workspace == null) {
+        if (explorer.workspace == null) panelMaximized = false
     }
     // Remember each file's cursor and scroll (saved with the tabs), and save at once when the app is left.
     LaunchedEffect(controller) {
@@ -341,6 +363,9 @@ fun WorkbenchScreen(
             ctrl && !shift && !alt && event.keyCode == KeyEvent.KEYCODE_J -> { ctrlJ(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_B -> { toggleExplorer(); true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_COMMA -> { onOpenSettings(); true }
+            // Code::Blocks keys: Ctrl+F9 Build, Ctrl+F10 Run; F5 Build and Run.
+            ctrl && event.keyCode == KeyEvent.KEYCODE_F9 -> { editorVm.buildActive(); true }
+            ctrl && event.keyCode == KeyEvent.KEYCODE_F10 -> { editorVm.runActive(); true }
             event.keyCode == KeyEvent.KEYCODE_F5 -> { editorVm.runActive(); true }
             else -> false
         }
@@ -353,6 +378,7 @@ fun WorkbenchScreen(
     // ---- Menu bar (File, Edit) -------------------------------------------------------------
     val hasWorkspace = explorer.workspace != null
     val hasEditor = activeTab != null
+    val canRun = activeTab?.let(editorVm::canRun) == true
     val fileMenu = listOf(
         MenuEntry(stringResource(R.string.explorer_new_file), enabled = hasWorkspace) { newFileDialog = true },
         MenuEntry(stringResource(R.string.welcome_open_folder)) { folderPicker.launch(null) },
@@ -372,6 +398,14 @@ fun WorkbenchScreen(
         MenuEntry.Divider,
         MenuEntry(stringResource(R.string.command_find), "Ctrl+F", hasEditor) { controller.openSearch() },
         MenuEntry(stringResource(R.string.command_replace), "Ctrl+H", hasEditor) { controller.openSearch(withReplace = true) },
+    )
+
+    val buildMenu = listOf(
+        MenuEntry(stringResource(R.string.command_build), "Ctrl+F9", canRun) { editorVm.buildActive() },
+        MenuEntry(stringResource(R.string.command_run), "Ctrl+F10", canRun) { editorVm.runActive() },
+        MenuEntry(stringResource(R.string.command_build_and_run), "F5", canRun) { editorVm.runActive() },
+        MenuEntry.Divider,
+        MenuEntry(stringResource(R.string.command_show_problems)) { panelVisible = true; panelProblems = true },
     )
 
     // ---- Layout ---------------------------------------------------------------------------
@@ -401,7 +435,7 @@ fun WorkbenchScreen(
 
     val workbench = @Composable {
         Column(Modifier.fillMaxSize()) {
-            MenuBar(file = fileMenu, edit = editMenu)
+            MenuBar(file = fileMenu, edit = editMenu, build = buildMenu)
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             Row(Modifier.weight(1f)) {
                 ActivityBar(
@@ -433,7 +467,9 @@ fun WorkbenchScreen(
                             swipeToSwitchTabs = !isTablet,
                             run = RunButtonState(
                                 visible = activeTab?.let(editorVm::canRun) == true,
-                                busy = running || terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running },
+                                busy = (running && !building) || terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running },
+                                building = building,
+                                onBuild = editorVm::buildActive,
                                 onRun = { editorVm.runActive() },
                                 onStop = editorVm::stopRunning,
                                 onRunHere = { editorVm.runActive(RunPlace.ThisDevice) },
@@ -484,6 +520,10 @@ fun WorkbenchScreen(
                                 maximized = maximized,
                                 focusRequest = terminalFocusRequest,
                                 onToggleMaximized = { toggleMaximizedPanel() },
+                                problems = problems,
+                                showProblems = panelProblems,
+                                onShowProblems = { panelProblems = it },
+                                onOpenProblem = editorVm::openProblem,
                                 onHide = { panelVisible = false; panelMaximized = false; controller.requestFocus() },
                                 onInstallRuntime = { runtimeSheet = false },
                                 modifier = if (maximized) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(panelHeight.dp),
@@ -589,7 +629,10 @@ fun WorkbenchScreen(
             command(R.string.command_replace, "Ctrl+H", hasFile) { controller.openSearch(withReplace = true) },
             command(R.string.command_save, "Ctrl+S", activeTab?.dirty == true) { editorVm.saveActive() },
             command(R.string.command_save_all, "Ctrl+Shift+S", tabs.any { it.dirty }) { editorVm.saveAll() },
-            command(R.string.command_run, "F5") { editorVm.runActive() },
+            command(R.string.command_build, "Ctrl+F9", canRun) { editorVm.buildActive() },
+            command(R.string.command_run, "Ctrl+F10", canRun) { editorVm.runActive() },
+            command(R.string.command_build_and_run, "F5", canRun) { editorVm.runActive() },
+            command(R.string.command_show_problems) { panelVisible = true; panelProblems = true },
             command(R.string.command_run_on_second_screen, enabled = runner != null) { editorVm.runActive(RunPlace.SecondScreen) },
             command(R.string.command_stop_run, enabled = terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running }) { editorVm.stopRunning() },
             command(R.string.command_toggle_comment, "Ctrl+/", canComment) { lineCommand(LineCommand.ToggleComment) },
@@ -631,6 +674,7 @@ fun WorkbenchScreen(
             command(R.string.command_open_settings, "Ctrl+,") { onOpenSettings() },
             command(R.string.command_connect_runner) { onOpenRemote() },
             command(R.string.command_disconnect_runner, enabled = runner != null) { editorVm.disconnectRunner() },
+            command(R.string.command_swap_roles, enabled = runner != null) { editorVm.swapRoles() },
         )
         // key: reopening in another mode (a command such as "Go to line") starts with that mode's prefix.
         androidx.compose.runtime.key(mode) {
@@ -708,6 +752,12 @@ private class EventTexts(private val res: Resources) {
     fun saveFailed(name: String, detail: String) = res.getString(R.string.editor_save_failed, name, detail)
     fun runFailed(name: String, detail: String) = res.getString(R.string.run_failed, name, detail)
     fun runStartedOnRunner(runner: String) = res.getString(R.string.run_started_on_runner, runner)
+    fun buildSucceeded(event: EditorEvent.BuildSucceeded) = when {
+        event.cached -> res.getString(R.string.build_up_to_date, event.name)
+        event.warnings > 0 -> res.getString(R.string.build_succeeded_warnings, event.name, event.warnings, event.seconds)
+        else -> res.getString(R.string.build_succeeded, event.name, event.seconds)
+    }
+    fun buildFailed(event: EditorEvent.BuildFailed) = res.getString(R.string.build_failed, event.name, event.errors)
     fun explorerError(detail: String) = res.getString(R.string.explorer_error, detail)
     fun openFailed(name: String, reason: LoadResult.Reason, detail: String) = when (reason) {
         LoadResult.Reason.TooLarge -> res.getString(R.string.editor_open_too_large, name, (DocumentLoader.MAX_FILE_BYTES / (1024 * 1024)).toInt())

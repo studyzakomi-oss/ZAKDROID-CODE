@@ -19,6 +19,8 @@ import tech.zakomi.zakdroid.remote.net.CloseReason
 import tech.zakomi.zakdroid.remote.net.PeerIdentity
 import tech.zakomi.zakdroid.remote.net.RunnerEndpoint
 import tech.zakomi.zakdroid.remote.net.RunnerListener
+import tech.zakomi.zakdroid.remote.net.TrustedPeer
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
 import tech.zakomi.zakdroid.remote.pairing.Fingerprints
 import tech.zakomi.zakdroid.remote.pairing.PairingAuthority
 import tech.zakomi.zakdroid.remote.pairing.PairingUri
@@ -37,9 +39,16 @@ import java.util.concurrent.Executor
 class RunnerSession(
     private val context: Context,
     private val config: RemoteConfig,
-    /** Coders paired before; removable in Settings. */
+    /** Developers paired before; removable in Settings. */
     val trusted: PrefsTrustStore,
     private val exitLine: (code: Int, millis: Long) -> String,
+    /** Runners this device may connect to as the Developer (filled by a swap). */
+    private val runners: PrefsTrustStore? = null,
+    /** Whether this device could become the Developer: its toolchain is installed. */
+    private val hasToolchain: () -> Boolean = { false },
+    private val roleSwap: RoleSwap? = null,
+    /** After a swap: connect to [developer] (now the Runner) as the Developer. */
+    private val onBecomeDeveloper: (developer: TrustedPeer) -> Unit = {},
 ) : RunnerListener {
 
     sealed interface State {
@@ -77,6 +86,70 @@ class RunnerSession(
     private val _state = MutableStateFlow<State>(State.Starting)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private val _swap = MutableStateFlow<SwapState>(SwapState.None)
+
+    /** Swap roles with the connected Developer: this device becomes the Developer. */
+    val swap: StateFlow<SwapState> = _swap.asStateFlow()
+
+    /** Asks the Developer to swap roles. Blocked (with [SwapState.NeedsToolchain]) without a toolchain here. */
+    fun requestSwap() {
+        if (_state.value !is State.Connected) return
+        if (!hasToolchain()) {
+            _swap.value = SwapState.NeedsToolchain
+            return
+        }
+        if (endpoint?.requestSwap() == true) _swap.value = SwapState.Asking
+    }
+
+    /** The answer to the Developer's request. Without a toolchain the request is refused as such. */
+    fun answerSwap(accept: Boolean) {
+        if (_swap.value != SwapState.Incoming) return
+        when {
+            !accept -> {
+                _swap.value = SwapState.None
+                endpoint?.answerSwap(SwapAnswer.DECLINED)
+            }
+            !hasToolchain() -> {
+                _swap.value = SwapState.NeedsToolchain
+                endpoint?.answerSwap(SwapAnswer.NO_TOOLCHAIN)
+            }
+            else -> {
+                _swap.value = SwapState.Switching
+                endpoint?.answerSwap(SwapAnswer.ACCEPTED)
+            }
+        }
+    }
+
+    fun dismissSwap() {
+        if (_swap.value is SwapState.Refused || _swap.value == SwapState.NeedsToolchain) _swap.value = SwapState.None
+    }
+
+    override fun onSwapRequested() {
+        if (hasToolchain()) {
+            _swap.value = SwapState.Incoming
+        } else {
+            // This device cannot become the Developer: say so to both users.
+            endpoint?.answerSwap(SwapAnswer.NO_TOOLCHAIN)
+            _swap.value = SwapState.NeedsToolchain
+        }
+    }
+
+    override fun onSwapAgreed() {
+        _swap.value = SwapState.Switching
+    }
+
+    override fun onSwapRefused(answer: SwapAnswer) {
+        _swap.value = SwapState.Refused(toolchainMissing = answer == SwapAnswer.NO_TOOLCHAIN)
+    }
+
+    override fun onSwapReady(developer: TrustedPeer) {
+        // Authenticated by the connection that just ended: connect to it without a new QR code.
+        runners?.remember(developer)
+        _swap.value = SwapState.None
+        onBecomeDeveloper(developer)
+        roleSwap?.switchTo(runner = false)
+    }
+
     fun start() {
         if (scope != null) return
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { this.scope = it }
@@ -85,6 +158,7 @@ class RunnerSession(
             val id = identity ?: runCatching { withContext(Dispatchers.IO) { KeystoreIdentity.get() } }.getOrNull()
             if (id == null) {
                 _state.value = State.Stopped
+                roleSwap?.listenFailed()
                 return@launch
             }
             identity = id
@@ -100,12 +174,15 @@ class RunnerSession(
             val port = runCatching { withContext(Dispatchers.IO) { runner.start() } }.getOrNull()
             if (port == null) {
                 _state.value = State.Stopped
+                roleSwap?.listenFailed()
                 return@launch
             }
             endpoint = runner
             terminal.size?.let { (columns, rows) -> runner.sendResize(columns, rows) }
             discovery.advertise(DeviceName.of(context), port, Fingerprints.hex(id.fingerprint))
             showWaiting()
+            // After a swap the old Runner waits to be told where this device now listens.
+            roleSwap?.listening(port)
             ticker = scope.launch {
                 while (isActive) {
                     delay(1_000)
@@ -129,7 +206,7 @@ class RunnerSession(
         endpoint?.confirmWords(accepted)
     }
 
-    /** Ends the current Coder's connection; the Runner keeps waiting for the next one. */
+    /** Ends the current Developer's connection; the Runner keeps waiting for the next one. */
     fun disconnect() {
         endpoint?.disconnect()
     }
@@ -169,8 +246,9 @@ class RunnerSession(
     }
 
     override fun onClosed(reason: CloseReason) {
+        if (_swap.value != SwapState.Switching || reason != CloseReason.Swapped) _swap.value = SwapState.None
         if (scope == null) return
-        lastError = reason.takeUnless { it == CloseReason.Local || it == CloseReason.PeerLeft }
+        lastError = reason.takeUnless { it == CloseReason.Local || it == CloseReason.PeerLeft || it == CloseReason.Swapped }
         authority.renewNow()
         showWaiting()
     }

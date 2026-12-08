@@ -54,13 +54,18 @@ import kotlinx.coroutines.delay
 import tech.zakomi.zakdroid.R
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
 import tech.zakomi.zakdroid.remote.android.QrCode
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.Icon
 import tech.zakomi.zakdroid.remote.android.RunnerSession
+import tech.zakomi.zakdroid.remote.android.SwapState
+import tech.zakomi.zakdroid.runtime.RuntimeState
 import tech.zakomi.zakdroid.terminal.DisplayTerminalPane
 import tech.zakomi.zakdroid.terminal.ExtraKeysRow
 
 /**
- * Runner mode: a full-screen terminal fed by the Coder, with a small top bar (connection
- * state, the Coder's name, Exit). While no Coder is connected it shows the pairing QR code
+ * Runner mode: a full-screen terminal fed by the Developer, with a small top bar (connection
+ * state, the Developer's name, Exit). While no Developer is connected it shows the pairing QR code
  * and code. Listens only while this screen is started; nothing here needs the toolchain.
  */
 @Composable
@@ -72,6 +77,21 @@ fun RunnerScreen(
 ) {
     val session = viewModel.session
     val state by session.state.collectAsStateWithLifecycle()
+    val swap by session.swap.collectAsStateWithLifecycle()
+    val runtime by viewModel.runtimeState.collectAsStateWithLifecycle()
+    // Installed while the dialog was open: nothing blocks the swap any more.
+    LaunchedEffect(runtime, swap) {
+        if (swap == SwapState.NeedsToolchain && runtime == RuntimeState.Ready) session.dismissSwap()
+    }
+    SwapPrompt(
+        state = swap,
+        peer = (state as? RunnerSession.State.Connected)?.coderName.orEmpty(),
+        becomesDeveloper = true,
+        onAnswer = session::answerSwap,
+        onDismiss = session::dismissSwap,
+        onInstallToolchain = viewModel::installToolchain,
+        toolchainProgress = (runtime as? RuntimeState.Installing)?.let { stringResource(R.string.remote_swap_installing, it.percent) },
+    )
     val (networkGranted, requestNetwork) = rememberLocalNetworkGranted()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
@@ -100,7 +120,8 @@ fun RunnerScreen(
 
     val colors = WorkbenchTheme
     Column(Modifier.fillMaxSize().background(colors.terminalBackground).safeDrawingPadding().imePadding()) {
-        RunnerTopBar(state, onExit)
+        RunnerTopBar(state, onExit, onSwap = session::requestSwap.takeIf { state is RunnerSession.State.Connected && swap == SwapState.None })
+        swapStatusText(swap)?.let { SwapStatusLine(it) }
         when (val s = state) {
             is RunnerSession.State.Connected -> {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -144,7 +165,7 @@ fun RunnerScreen(
 }
 
 @Composable
-private fun RunnerTopBar(state: RunnerSession.State, onExit: () -> Unit) {
+private fun RunnerTopBar(state: RunnerSession.State, onExit: () -> Unit, onSwap: (() -> Unit)?) {
     val colors = WorkbenchTheme
     val connected = state as? RunnerSession.State.Connected
     val label = when {
@@ -166,8 +187,26 @@ private fun RunnerTopBar(state: RunnerSession.State, onExit: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
+        if (onSwap != null) {
+            TextButton(onClick = onSwap) {
+                Icon(Icons.Outlined.SwapHoriz, contentDescription = null, tint = colors.statusBarText, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(stringResource(R.string.remote_swap), color = colors.statusBarText)
+            }
+        }
         TextButton(onClick = onExit) { Text(stringResource(R.string.remote_exit), color = colors.statusBarText) }
     }
+}
+
+@Composable
+internal fun SwapStatusLine(text: String) {
+    val colors = WorkbenchTheme
+    Text(
+        text,
+        color = colors.textPrimary,
+        fontSize = 13.sp,
+        modifier = Modifier.fillMaxWidth().background(colors.panel).padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable

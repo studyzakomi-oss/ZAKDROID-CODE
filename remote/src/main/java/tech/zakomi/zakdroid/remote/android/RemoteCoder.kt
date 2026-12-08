@@ -22,13 +22,14 @@ import tech.zakomi.zakdroid.remote.pairing.Fingerprints
 import tech.zakomi.zakdroid.remote.pairing.PairingUri
 import tech.zakomi.zakdroid.remote.protocol.Hello
 import tech.zakomi.zakdroid.remote.protocol.Limits
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
 import tech.zakomi.zakdroid.terminal.TerminalSessionManager
 import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The Coder side of Remote Control, for the whole app: connects to one Runner and, when a
+ * The Developer side of Remote Control, for the whole app: connects to one Runner and, when a
  * program is run on the second screen, mirrors that Run session's terminal to it. The
  * program runs here; only its terminal bytes travel. Main thread.
  */
@@ -37,7 +38,8 @@ class RemoteCoder @Inject constructor(
     @ApplicationContext private val context: Context,
     private val terminals: TerminalSessionManager,
     private val config: RemoteConfig,
-    devices: RemoteDevices,
+    private val devices: RemoteDevices,
+    private val roleSwap: RoleSwap,
 ) : CoderListener {
 
     sealed interface State {
@@ -62,6 +64,48 @@ class RemoteCoder @Inject constructor(
     val discovery = Discovery(context)
 
     val isConnected: Boolean get() = _state.value is State.Connected
+
+    private val _swap = MutableStateFlow<SwapState>(SwapState.None)
+
+    /** Swap roles with the connected Runner: this device becomes the Runner, the Runner the Developer. */
+    val swap: StateFlow<SwapState> = _swap.asStateFlow()
+
+    /** Asks the connected Runner to swap roles; it must confirm there. */
+    fun requestSwap() {
+        if (!isConnected || _swap.value != SwapState.None && _swap.value !is SwapState.Refused) return
+        if (endpoint?.requestSwap() == true) _swap.value = SwapState.Asking
+    }
+
+    /** The answer to the Runner's request. */
+    fun answerSwap(accept: Boolean) {
+        if (_swap.value != SwapState.Incoming) return
+        _swap.value = SwapState.None
+        endpoint?.answerSwap(if (accept) SwapAnswer.ACCEPTED else SwapAnswer.DECLINED)
+    }
+
+    fun dismissSwap() {
+        if (_swap.value is SwapState.Refused) _swap.value = SwapState.None
+    }
+
+    override fun onSwapRequested() {
+        _swap.value = SwapState.Incoming
+    }
+
+    override fun onSwapRefused(answer: SwapAnswer) {
+        _swap.value = SwapState.Refused(toolchainMissing = answer == SwapAnswer.NO_TOOLCHAIN)
+    }
+
+    /**
+     * Agreed: this device becomes the Runner. The Runner it was connected to (authenticated by
+     * this connection) may now connect here as the Developer without a new QR code.
+     */
+    override fun onSwapAgreed(runner: TrustedPeer) {
+        _swap.value = SwapState.Switching
+        devices.coders.remember(TrustedPeer(runner.fingerprintHex, runner.name))
+        roleSwap.onListening = { port -> endpoint?.sendSwapReady(port) }
+        roleSwap.onListenFailed = { disconnect() }
+        roleSwap.switchTo(runner = true)
+    }
 
     fun connect(uri: PairingUri) = connect(uri.host, uri.port, Credential.Token(uri.token, uri.fingerprint))
 
@@ -143,7 +187,8 @@ class RemoteCoder @Inject constructor(
 
     override fun onClosed(reason: CloseReason) {
         terminals.stopMirror()
-        _state.value = if (reason == CloseReason.Local) State.Idle else State.Failed(reason)
+        _swap.value = SwapState.None
+        _state.value = if (reason == CloseReason.Local || reason == CloseReason.Swapped) State.Idle else State.Failed(reason)
     }
 
     private companion object {

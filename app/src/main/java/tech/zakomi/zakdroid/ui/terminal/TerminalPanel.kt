@@ -45,6 +45,9 @@ import tech.zakomi.zakdroid.runtime.RuntimeState
 import tech.zakomi.zakdroid.terminal.ExtraKeysRow
 import tech.zakomi.zakdroid.terminal.ShellSpec
 import tech.zakomi.zakdroid.terminal.TerminalPane
+import tech.zakomi.zakdroid.ui.editor.ProblemItem
+import tech.zakomi.zakdroid.ui.editor.ProblemsState
+import tech.zakomi.zakdroid.ui.problems.ProblemsList
 
 /** The bottom Panel with terminal tabs, the terminal itself and the touch key row. */
 @Composable
@@ -57,6 +60,10 @@ fun TerminalPanel(
     onHide: () -> Unit,
     onInstallRuntime: () -> Unit,
     modifier: Modifier = Modifier,
+    problems: ProblemsState = ProblemsState(),
+    showProblems: Boolean = false,
+    onShowProblems: (Boolean) -> Unit = {},
+    onOpenProblem: (ProblemItem) -> Unit = {},
 ) {
     val colors = WorkbenchTheme
     val tabs by viewModel.tabs.collectAsStateWithLifecycle()
@@ -71,11 +78,18 @@ fun TerminalPanel(
 
     Column(modifier.background(colors.panel)) {
         Row(
-            Modifier.fillMaxWidth().height(36.dp).background(colors.tabBar).padding(start = 12.dp),
+            Modifier.fillMaxWidth().height(36.dp).background(colors.tabBar).padding(start = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.terminal_title), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
-            LazyRow(Modifier.weight(1f).padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            PanelViewTab(stringResource(R.string.terminal_title), selected = !showProblems) { onShowProblems(false) }
+            val count = problems.errors + problems.warnings
+            PanelViewTab(
+                stringResource(R.string.problems_title) + if (count > 0) " ($count)" else "",
+                selected = showProblems,
+                color = if (problems.errors > 0) colors.error else null,
+            ) { onShowProblems(true) }
+            if (showProblems) Spacer(Modifier.weight(1f))
+            if (!showProblems) LazyRow(Modifier.weight(1f).padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(tabs, key = { it.id }) { tab ->
                     val isActive = tab.id == activeId
                     Row(
@@ -122,7 +136,9 @@ fun TerminalPanel(
         }
         val id = activeId
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (id != null) {
+            if (showProblems) {
+                ProblemsList(problems, onOpenProblem, Modifier.fillMaxSize())
+            } else if (id != null) {
                 TerminalPane(
                     manager = viewModel.manager,
                     sessionId = id,
@@ -143,7 +159,31 @@ fun TerminalPanel(
                 }
             }
         }
-        if (id != null) ExtraKeysRow(viewModel.keys)
+        if (id != null && !showProblems) ExtraKeysRow(viewModel.keys)
         Spacer(Modifier.height(0.dp))
+    }
+}
+
+/** "TERMINAL" / "PROBLEMS" switch in the panel header (VS Code's panel tabs). */
+@Composable
+private fun PanelViewTab(label: String, selected: Boolean, color: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+    val colors = WorkbenchTheme
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color ?: if (selected) colors.textPrimary else colors.textSecondary,
+        )
+        if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(colors.tabActiveIndicator))
     }
 }

@@ -10,8 +10,8 @@ android {
 
     defaultConfig {
         applicationId = "tech.zakomi.zakdroid"
-        versionCode = 8
-        versionName = "0.1.7"
+        versionCode = 9
+        versionName = "0.1.8"
         // Emulator smoke tests (app/src/androidTest); CI runs them with `am instrument`.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Remote Control (docs/REMOTE_CONTROL.md). false hides every entry point.

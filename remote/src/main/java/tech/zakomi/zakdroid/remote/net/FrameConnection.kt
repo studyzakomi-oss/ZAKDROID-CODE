@@ -30,6 +30,9 @@ class FrameConnection(
     private val closed = AtomicBoolean(false)
     private val closeFrame = Frame(tech.zakomi.zakdroid.remote.protocol.FrameType.PING) // sentinel instance
 
+    /** The peer's IP address. */
+    val remoteHost: String? get() = socket.inetAddress?.hostAddress
+
     fun start() {
         Thread({ readLoop() }, "zd-remote-read-$name").apply { isDaemon = true }.start()
         Thread({ writeLoop() }, "zd-remote-write-$name").apply { isDaemon = true }.start()

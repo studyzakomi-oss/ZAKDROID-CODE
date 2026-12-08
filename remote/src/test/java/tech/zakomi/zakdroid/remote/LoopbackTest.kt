@@ -22,6 +22,8 @@ import tech.zakomi.zakdroid.remote.protocol.FrameType
 import tech.zakomi.zakdroid.remote.protocol.Hello
 import tech.zakomi.zakdroid.remote.protocol.Limits
 import tech.zakomi.zakdroid.remote.protocol.Messages
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
+import tech.zakomi.zakdroid.remote.pairing.Fingerprints
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.Executor
@@ -29,7 +31,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 
-/** Runner and Coder talking TLS 1.3 over 127.0.0.1, in one process. */
+/** Runner and Developer talking TLS 1.3 over 127.0.0.1, in one process. */
 class LoopbackTest {
     private val direct = Executor { it.run() }
     private val loopback: InetAddress = InetAddress.getByName("127.0.0.1")
@@ -51,6 +53,10 @@ class LoopbackTest {
     private data class Started(val title: String)
     private data class Exited(val code: Int, val millis: Long)
     private data class Closed(val reason: CloseReason)
+    private data object SwapAsked
+    private data class SwapAgreed(val peer: TrustedPeer?)
+    private data class SwapRefused(val answer: SwapAnswer)
+    private data class SwapReady(val developer: TrustedPeer)
 
     private val runnerListener = object : RunnerListener {
         override fun onCompareWords(words: List<String>) { runnerEvents += Words(words) }
@@ -59,6 +65,10 @@ class LoopbackTest {
         override fun onOutput(data: ByteArray) { runnerEvents += Output(String(data)) }
         override fun onExit(code: Int, millis: Long) { runnerEvents += Exited(code, millis) }
         override fun onClosed(reason: CloseReason) { runnerEvents += Closed(reason) }
+        override fun onSwapRequested() { runnerEvents += SwapAsked }
+        override fun onSwapAgreed() { runnerEvents += SwapAgreed(null) }
+        override fun onSwapRefused(answer: SwapAnswer) { runnerEvents += SwapRefused(answer) }
+        override fun onSwapReady(developer: TrustedPeer) { runnerEvents += SwapReady(developer) }
     }
 
     private val coderListener = object : CoderListener {
@@ -67,6 +77,9 @@ class LoopbackTest {
         override fun onResize(columns: Int, rows: Int) { coderEvents += Resized(columns, rows) }
         override fun onInput(data: ByteArray) { coderEvents += Input(String(data)) }
         override fun onClosed(reason: CloseReason) { coderEvents += Closed(reason) }
+        override fun onSwapRequested() { coderEvents += SwapAsked }
+        override fun onSwapAgreed(runner: TrustedPeer) { coderEvents += SwapAgreed(runner) }
+        override fun onSwapRefused(answer: SwapAnswer) { coderEvents += SwapRefused(answer) }
     }
 
     private fun runner(version: Int = 10, identity: PeerIdentity = runnerIdentity) =
@@ -74,7 +87,7 @@ class LoopbackTest {
             .also { r -> r.start(loopback); opened += { r.stop() } }
 
     private fun coder(version: Int = 10, identity: PeerIdentity = coderIdentity, listener: CoderListener = coderListener) =
-        CoderEndpoint(identity, Hello(Limits.PROTOCOL_VERSION, version, "Coder"), coderTrust, listener, direct, timeouts)
+        CoderEndpoint(identity, Hello(Limits.PROTOCOL_VERSION, version, "Developer"), coderTrust, listener, direct, timeouts)
             .also { c -> opened += { c.disconnect() } }
 
     private fun token() = Credential.Token(authority.credentials().token, runnerIdentity.fingerprint)
@@ -95,7 +108,7 @@ class LoopbackTest {
         val coder = coder()
         runner.sendResize(100, 30)
         coder.connect("127.0.0.1", runner.port, token())
-        assertEquals(Paired("Coder"), runnerEvents.next<Paired>())
+        assertEquals(Paired("Developer"), runnerEvents.next<Paired>())
         assertEquals(Paired("Runner"), coderEvents.next<Paired>())
         assertEquals(Resized(100, 30), coderEvents.next<Resized>())
 
@@ -119,6 +132,111 @@ class LoopbackTest {
         coder.disconnect()
         assertEquals(Closed(CloseReason.PeerLeft), runnerEvents.next<Closed>())
         assertEquals(Closed(CloseReason.Local), coderEvents.next<Closed>())
+    }
+
+    @Test
+    fun swapRolesReconnectsInTheOtherDirectionWithoutNewPairing() {
+        val runner = runner()
+        val coder = coder()
+        coder.connect("127.0.0.1", runner.port, token())
+        coderEvents.next<Paired>()
+        runnerEvents.next<Paired>()
+
+        // The Runner asks, the Developer confirms.
+        assertTrue(runner.requestSwap())
+        assertEquals(SwapAsked, coderEvents.next<SwapAsked>())
+        coder.answerSwap(SwapAnswer.ACCEPTED)
+        val agreed = coderEvents.next<SwapAgreed>()
+        assertEquals(Fingerprints.hex(runnerIdentity.fingerprint), agreed.peer!!.fingerprintHex)
+        runnerEvents.next<SwapAgreed>()
+
+        // The old Developer listens as the new Runner (same key) and tells the old Runner where.
+        val newRunnerTrust = MemoryTrustStore().apply { remember(TrustedPeer(agreed.peer.fingerprintHex, agreed.peer.name)) }
+        val newRunnerEvents = LinkedBlockingQueue<Any>()
+        val newRunner = RunnerEndpoint(
+            coderIdentity, Hello(Limits.PROTOCOL_VERSION, 10, "Developer"), PairingAuthority(), newRunnerTrust,
+            object : RunnerListener {
+                override fun onPaired(coderName: String) { newRunnerEvents += Paired(coderName) }
+                override fun onOutput(data: ByteArray) { newRunnerEvents += Output(String(data)) }
+            },
+            direct, timeouts,
+        ).also { r -> r.start(loopback); opened += { r.stop() } }
+        coder.sendSwapReady(newRunner.port)
+        val ready = runnerEvents.next<SwapReady>()
+        assertEquals(newRunner.port, ready.developer.port)
+        assertEquals("127.0.0.1", ready.developer.host)
+        assertEquals(Fingerprints.hex(coderIdentity.fingerprint), ready.developer.fingerprintHex)
+        assertEquals(Closed(CloseReason.Swapped), runnerEvents.next<Closed>())
+        assertEquals(Closed(CloseReason.Swapped), coderEvents.next<Closed>())
+
+        // The old Runner connects back as the Developer with the trusted certificate: no QR code, no words.
+        val newCoderEvents = LinkedBlockingQueue<Any>()
+        val newCoder = CoderEndpoint(
+            runnerIdentity, Hello(Limits.PROTOCOL_VERSION, 10, "Runner"), MemoryTrustStore(),
+            object : CoderListener {
+                override fun onCompareWords(words: List<String>) { newCoderEvents += Words(words) }
+                override fun onPaired(runner: TrustedPeer) { newCoderEvents += Paired(runner.name) }
+                override fun onClosed(reason: CloseReason) { newCoderEvents += Closed(reason) }
+            },
+            direct, timeouts,
+        ).also { c -> opened += { c.disconnect() } }
+        newCoder.connect(ready.developer.host, ready.developer.port, Credential.Trusted(Fingerprints.parseHex(ready.developer.fingerprintHex)!!))
+        assertEquals(Paired("Developer"), newCoderEvents.next<Paired>())
+        assertEquals(Paired("Runner"), newRunnerEvents.next<Paired>())
+        // The new Developer's program output now shows on the new Runner.
+        newCoder.sendOutput("swapped\r\n".toByteArray())
+        assertEquals(Output("swapped\r\n"), newRunnerEvents.next<Output>())
+    }
+
+    @Test
+    fun swapCanBeDeclinedOrBlockedForAMissingToolchain() {
+        val runner = runner()
+        val coder = coder()
+        coder.connect("127.0.0.1", runner.port, token())
+        coderEvents.next<Paired>()
+        runnerEvents.next<Paired>()
+
+        assertTrue(coder.requestSwap())
+        assertEquals(false, coder.requestSwap()) // one request at a time
+        runnerEvents.next<SwapAsked>()
+        runner.answerSwap(SwapAnswer.NO_TOOLCHAIN)
+        assertEquals(SwapRefused(SwapAnswer.NO_TOOLCHAIN), coderEvents.next<SwapRefused>())
+
+        assertTrue(runner.requestSwap())
+        coderEvents.next<SwapAsked>()
+        coder.answerSwap(SwapAnswer.DECLINED)
+        assertEquals(SwapRefused(SwapAnswer.DECLINED), runnerEvents.next<SwapRefused>())
+
+        // Still connected and working after both refusals.
+        coder.sendOutput("still here".toByteArray())
+        assertEquals(Output("still here"), runnerEvents.next<Output>())
+    }
+
+    @Test
+    fun swapReadyWithoutAnAgreedSwapClosesTheConnection() {
+        val runner = runner()
+        val coder = coder()
+        coder.connect("127.0.0.1", runner.port, token())
+        coderEvents.next<Paired>()
+        runnerEvents.next<Paired>()
+        coder.sendSwapReady(4000) // ignored locally: nothing was agreed
+        coder.sendOutput("ok".toByteArray())
+        assertEquals(Output("ok"), runnerEvents.next<Output>())
+    }
+
+    @Test
+    fun simultaneousSwapRequestsCountAsAgreement() {
+        val runner = runner()
+        val coder = coder()
+        coder.connect("127.0.0.1", runner.port, token())
+        coderEvents.next<Paired>()
+        runnerEvents.next<Paired>()
+        runner.requestSwap()
+        // The Developer asks back after seeing the request: that is a yes.
+        coderEvents.next<SwapAsked>()
+        assertTrue(coder.requestSwap())
+        coderEvents.next<SwapAgreed>()
+        runnerEvents.next<SwapAgreed>()
     }
 
     @Test
@@ -154,7 +272,7 @@ class LoopbackTest {
             override fun onClosed(reason: CloseReason) { second += Closed(reason) }
             override fun onPaired(runner: TrustedPeer) { second += Paired(runner.name) }
         }).connect("127.0.0.1", runner.port, credential)
-        // The first Coder is still connected, so the second is told the Runner is busy.
+        // The first Developer is still connected, so the second is told the Runner is busy.
         assertEquals(Closed(CloseReason.Busy), second.next<Closed>())
     }
 

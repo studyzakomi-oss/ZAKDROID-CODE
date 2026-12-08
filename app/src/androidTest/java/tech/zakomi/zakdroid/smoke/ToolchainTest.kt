@@ -16,6 +16,7 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import tech.zakomi.zakdroid.MainActivity
 import tech.zakomi.zakdroid.R
+import tech.zakomi.zakdroid.runtime.RunTiming
 import tech.zakomi.zakdroid.runtime.RuntimeState
 import tech.zakomi.zakdroid.smoke.Smoke.hooks
 import tech.zakomi.zakdroid.smoke.Smoke.onMain
@@ -77,13 +78,34 @@ class ToolchainTest {
         Smoke.instrumentation.sendStringSync("echo zak\$((6*7))\n")
         waitForTranscript("shell output zak42", 60_000) { it.contains("zak42") }
 
-        // 3. Run main.c (clang inside Alpine): output and exit code 0.
+        // 3. Run main.c (clang inside Alpine): it is built first, then runs; output and exit code 0.
         runActiveFile()
         waitForTranscript("C program output and exit code", 5 * 60_000L) {
             it.contains("Hello from zakdroid-code!") && it.contains("exited with code 0")
         }
+        val cold = waitForRunTiming("main.c")
+        Log.i(Smoke.TAG, "TIMING cold run (compile+link every time, as before 0.1.8): ${cold.describe()}")
+        if (cold.cached || cold.compileMs == null) throw AssertionError("The first Run must compile: ${cold.describe()}")
 
-        // 4. Python: the template asks for a name on stdin.
+        // 4. Run again without changes: the cached binary starts at once, no compiler.
+        showEditor()
+        runActiveFile()
+        waitForTranscript("second run output", 2 * 60_000L) { it.contains("Hello from zakdroid-code!") && it.contains("exited with code 0") }
+        val warm = waitForRunTiming("main.c")
+        Log.i(Smoke.TAG, "TIMING cached run (0.1.8): ${warm.describe()}")
+        if (!warm.cached) throw AssertionError("An unchanged file must not be compiled again: ${warm.describe()}")
+
+        // 5. Build only: up to date, nothing runs.
+        showEditor()
+        val terminalsBefore = onMain { hooks().terminals().tabs.value.size }
+        ui.clickDescription(str(R.string.command_build, "en"))
+        Smoke.waitFor("build timing", 60_000) {
+            onMain { hooks().runTimings().entries.value.firstOrNull()?.action == RunTiming.Action.Build }
+        }
+        Log.i(Smoke.TAG, "TIMING build when up to date: ${onMain { hooks().runTimings().entries.value.first().describe() }}")
+        if (onMain { hooks().terminals().tabs.value.size } != terminalsBefore) throw AssertionError("Build must not start the program")
+
+        // 6. Python: the template asks for a name on stdin.
         ui.goToWelcome()
         ui.createProject("tc_py", R.string.template_python)
         waitFor("main.py open") { onMain { hooks().documents().active?.name } == "main.py" }
@@ -98,11 +120,28 @@ class ToolchainTest {
 
     // ---- helpers ---------------------------------------------------------------------------
 
-    /** Taps Run and waits for the new terminal tab it opens. */
+    /** Waits until Run of [file] recorded when its program started; returns that timing. */
+    private fun waitForRunTiming(file: String): RunTiming {
+        var timing: RunTiming? = null
+        Smoke.waitFor("run timing of $file", 60_000) {
+            timing = onMain { hooks().runTimings().entries.value.firstOrNull { it.file == file && it.action == RunTiming.Action.Run } }
+            timing?.programStartMs != null
+        }
+        return timing!!
+    }
+
+    /** Run maximizes the terminal (Focus Run); restore it so the editor's buttons are on screen again. */
+    private fun showEditor() {
+        val restore = str(R.string.panel_restore, "en")
+        if (ui.hasDescription(restore)) ui.clickDescription(restore)
+        ui.waitForDescription(str(R.string.action_run, "en"))
+    }
+
+    /** Taps Run and waits for the new terminal tab it opens (after the build, which can take minutes on an emulator). */
     private fun runActiveFile() {
         val before = onMain { hooks().terminals().tabs.value.map { it.id }.toSet() }
         ui.clickDescription(str(R.string.action_run, "en"))
-        waitFor("a new run terminal") { onMain { hooks().terminals().tabs.value.any { it.id !in before } } }
+        Smoke.waitFor("a new run terminal (build first)", 5 * 60_000L) { onMain { hooks().terminals().tabs.value.any { it.id !in before } } }
         // The process starts only once a TerminalView gives the session a size (emulator created).
         try {
             waitFor("the run terminal to start (emulator created)") {

@@ -8,6 +8,7 @@ import tech.zakomi.zakdroid.remote.protocol.FrameType
 import tech.zakomi.zakdroid.remote.protocol.Hello
 import tech.zakomi.zakdroid.remote.protocol.Messages
 import tech.zakomi.zakdroid.remote.protocol.ProtocolException
+import tech.zakomi.zakdroid.remote.protocol.SwapAnswer
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -29,6 +30,8 @@ sealed interface CloseReason {
     data object ConnectionLost : CloseReason
     data object Idle : CloseReason
     data object PeerLeft : CloseReason
+    /** Roles were swapped; a new connection in the other direction follows. */
+    data object Swapped : CloseReason
     data object Protocol : CloseReason
     /** Closed on this device (Exit, Disconnect, left the screen). */
     data object Local : CloseReason
@@ -95,6 +98,21 @@ abstract class Link(
     private var closeReason: CloseReason? = null
     private var timer: ScheduledExecutorService? = null
 
+    // Swap roles: we asked and wait for the answer / the peer asked and waits for ours / both agreed.
+    private var swapAsked = false
+    private var swapOffered = false
+    protected var swapAgreed = false
+        private set
+
+    /** The peer asks to swap roles; answer with [answerSwap]. On [callbacks]. */
+    protected abstract fun deliverSwapRequested()
+
+    /** Both devices agreed to swap. On [callbacks]. */
+    protected abstract fun deliverSwapAgreed()
+
+    /** The peer refused our swap request. On [callbacks]. */
+    protected abstract fun deliverSwapRefused(answer: SwapAnswer)
+
     /** Called once per connection, on [callbacks]. */
     protected abstract fun deliverClosed(reason: CloseReason)
 
@@ -107,6 +125,9 @@ abstract class Link(
             this.connection = connection
             paired = false
             closeReason = null
+            swapAsked = false
+            swapOffered = false
+            swapAgreed = false
             val now = clock()
             lastReceived = now
             lastActivity = now
@@ -138,11 +159,45 @@ abstract class Link(
                     val error = Messages.parseError(frame)
                     finish(reasonOf(error), sendFirst = null)
                 }
-                FrameType.BYE -> finish(if (Messages.parseBye(frame) == ByeReason.IDLE) CloseReason.Idle else CloseReason.PeerLeft, sendFirst = null)
+                FrameType.BYE -> finish(
+                    when (Messages.parseBye(frame)) {
+                        ByeReason.IDLE -> CloseReason.Idle
+                        ByeReason.SWAP -> CloseReason.Swapped
+                        else -> CloseReason.PeerLeft
+                    },
+                    sendFirst = null,
+                )
                 else -> if (paired) {
                     when (frame.type) {
                         FrameType.PING -> connection?.send(Messages.empty(FrameType.PONG))
                         FrameType.PONG -> Unit
+                        FrameType.SWAP_REQUEST -> {
+                            Messages.parseSwapRequest(frame)
+                            activity()
+                            when {
+                                swapAgreed || swapOffered -> Unit
+                                // Both asked at the same time: each request is the other's consent.
+                                swapAsked -> {
+                                    swapAsked = false
+                                    connection?.send(Messages.swapAnswer(SwapAnswer.ACCEPTED))
+                                    agreeToSwap()
+                                }
+                                else -> {
+                                    swapOffered = true
+                                    callbacks.execute { deliverSwapRequested() }
+                                }
+                            }
+                        }
+                        FrameType.SWAP_ANSWER -> {
+                            val answer = Messages.parseSwapAnswer(frame)
+                            activity()
+                            if (!swapAsked) {
+                                if (swapAgreed) return@run // the late answer to a simultaneous request
+                                unexpected(frame)
+                            }
+                            swapAsked = false
+                            if (answer == SwapAnswer.ACCEPTED) agreeToSwap() else callbacks.execute { deliverSwapRefused(answer) }
+                        }
                         else -> onPairedFrame(frame)
                     }
                 } else {
@@ -150,6 +205,38 @@ abstract class Link(
                 }
             }
         }
+    }
+
+    private fun agreeToSwap() {
+        swapAgreed = true
+        callbacks.execute { deliverSwapAgreed() }
+    }
+
+    /** Asks the peer to swap roles. Returns false if not paired or a swap is already in progress. */
+    fun requestSwap(): Boolean = synchronized(lock) {
+        if (!paired || swapAsked || swapAgreed) return false
+        if (swapOffered) {
+            // The peer asked first: asking back means yes.
+            answerSwapLocked(SwapAnswer.ACCEPTED)
+            return true
+        }
+        swapAsked = true
+        activity()
+        connection?.send(Messages.swapRequest())
+        true
+    }
+
+    /** Answers the peer's swap request. Ignored when there is none. */
+    fun answerSwap(answer: SwapAnswer) {
+        synchronized(lock) { answerSwapLocked(answer) }
+    }
+
+    private fun answerSwapLocked(answer: SwapAnswer) {
+        if (!paired || !swapOffered) return
+        swapOffered = false
+        activity()
+        connection?.send(Messages.swapAnswer(answer))
+        if (answer == SwapAnswer.ACCEPTED) agreeToSwap()
     }
 
     /** Marks terminal traffic for the idle timeout. Call with [lock] held or not. */
