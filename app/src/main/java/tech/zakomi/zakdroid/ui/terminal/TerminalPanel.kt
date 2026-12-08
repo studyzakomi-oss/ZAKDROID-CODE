@@ -38,6 +38,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import tech.zakomi.zakdroid.R
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
@@ -168,9 +171,18 @@ fun TerminalPanel(
 @Composable
 private fun PanelViewTab(label: String, selected: Boolean, color: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
     val colors = WorkbenchTheme
+    val indicator = colors.tabActiveIndicator
     Box(
         Modifier
             .fillMaxHeight()
+            // The underline is drawn, not a fillMaxWidth child: that would stretch the tab over
+            // the whole header and push New terminal, Restore and Hide off screen.
+            .drawBehind {
+                if (selected) {
+                    val h = 1.dp.toPx()
+                    drawRect(indicator, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
+                }
+            }
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Tab
@@ -184,6 +196,5 @@ private fun PanelViewTab(label: String, selected: Boolean, color: androidx.compo
             style = MaterialTheme.typography.labelMedium,
             color = color ?: if (selected) colors.textPrimary else colors.textSecondary,
         )
-        if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(colors.tabActiveIndicator))
     }
 }
