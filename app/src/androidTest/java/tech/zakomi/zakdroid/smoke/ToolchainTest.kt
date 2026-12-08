@@ -6,6 +6,8 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.termux.view.TerminalView
 import org.junit.After
@@ -132,9 +134,16 @@ class ToolchainTest {
 
     /** Run maximizes the terminal (Focus Run); restore it so the editor's buttons are on screen again. */
     private fun showEditor() {
+        // Typing into the terminal opened the soft keyboard; on a phone it leaves no room for the
+        // editor's title bar. Close it, as a user would, before looking for the editor's buttons.
+        onMain {
+            val window = compose.activity.window
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitForIdle()
         val restore = str(R.string.panel_restore, "en")
         if (ui.hasDescription(restore)) ui.clickDescription(restore)
-        ui.waitForDescription(str(R.string.action_run, "en"))
+        ui.waitForDescription(str(R.string.action_run, "en"), 30_000)
     }
 
     /** Taps Run and waits for the new terminal tab it opens (after the build, which can take minutes on an emulator). */
