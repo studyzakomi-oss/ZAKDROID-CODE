@@ -124,6 +124,9 @@ class ToolchainTest {
             it.contains("Hello, Zakomi! Welcome to zakdroid-code.") && it.contains("exited with code 0")
         }
 
+        // The Python run left the terminal maximized: return to the editor before leaving the project.
+        showEditor()
+
         // 7. A prompt without a newline, then reading stdin: the prompt must show BEFORE any input
         // (0.1.9 fix: musl does not flush line-buffered stdout before reading stdin).
         promptShowsBeforeInput("tc_prompt_c", R.string.template_c, "main.c", PROMPT_C)
