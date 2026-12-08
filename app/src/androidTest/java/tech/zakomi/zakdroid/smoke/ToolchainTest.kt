@@ -136,7 +136,7 @@ class ToolchainTest {
         val settings = hooks().settings()
         kotlinx.coroutines.runBlocking { settings.update { it.copy(unbufferedOutput = false) } }
         try {
-            ui.goToWelcome()
+            leaveProject()
             ui.createProject("tc_prompt_off", R.string.template_c)
             waitFor("main.c open") { onMain { hooks().documents().active?.name } == "main.c" }
             replaceActiveText(PROMPT_C)
@@ -156,7 +156,7 @@ class ToolchainTest {
 
     /** Creates a [template] project, replaces [file] with [source], runs it and checks the prompt shows before input. */
     private fun promptShowsBeforeInput(prefix: String, template: Int, file: String, source: String) {
-        ui.goToWelcome()
+        leaveProject()
         ui.createProject(prefix, template)
         waitFor("$file open") { onMain { hooks().documents().active?.name } == file }
         replaceActiveText(source)
@@ -172,6 +172,32 @@ class ToolchainTest {
         Smoke.instrumentation.sendStringSync("42\n")
         waitForTranscript("$file output after input", 60_000) { it.contains("got 42") && it.contains("exited with code 0") }
         showEditor()
+    }
+
+    /**
+     * Closes the project and waits for the Welcome pane. After a run the terminal can still be
+     * maximized (or settling) and cover it: restore the panel and close the keyboard until it shows.
+     */
+    private fun leaveProject() {
+        val welcome = str(R.string.welcome_new_project, "en")
+        val restore = str(R.string.panel_restore, "en")
+        onMain { hooks().session().close() }
+        for (attempt in 1..20) {
+            compose.waitForIdle()
+            if (ui.hasText(welcome)) return
+            Log.w(Smoke.TAG, "leaveProject attempt $attempt: Welcome not shown yet")
+            onMain {
+                val window = compose.activity.window
+                WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+            }
+            if (ui.hasDescription(restore)) runCatching {
+                val nodes = compose.onAllNodesWithContentDescription(restore)
+                nodes[0].performClick()
+            }
+            Thread.sleep(1_000)
+        }
+        Log.e(Smoke.TAG, compose.onRoot(useUnmergedTree = true).printToString())
+        ui.waitForText(welcome)
     }
 
     /** Replaces the whole text of the active editor tab (the Run saves it first). */
