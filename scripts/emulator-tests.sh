@@ -108,6 +108,13 @@ fi
   echo "|---|---|"
   awk '{ print "| `" $1 "` | " $2 " |" }' "$OUT/results.txt"
   echo
+  # Build and Run times measured by ToolchainTest (see Settings > About > Build and Run timings).
+  if grep -q "ZakdroidSmoke: TIMING" "$OUT/logcat.txt"; then
+    echo "### Build and Run timings"
+    echo
+    grep "ZakdroidSmoke: TIMING" "$OUT/logcat.txt" | sed -E 's/.*ZakdroidSmoke: TIMING /- /'
+    echo
+  fi
   [ "$status" = 0 ] && echo "All tests passed; no crash or ANR in logcat." || echo "**Failed.** Logs, screenshots and the installer log are in the \`emulator-results\` artifact."
 } > "$OUT/summary.md"
 cat "$OUT/summary.md"
