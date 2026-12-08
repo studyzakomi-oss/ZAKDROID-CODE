@@ -185,25 +185,28 @@ fun WorkbenchScreen(
     // ---- Events ---------------------------------------------------------------------------
     val messages = rememberEventTexts()
     LaunchedEffect(Unit) {
+        // A snackbar stays up for seconds: show it without holding back the next event (for
+        // example RunStarted, which maximizes the terminal). SnackbarHostState queues them.
+        val showMessage = { text: String -> launch { snackbar.showSnackbar(text) }; Unit }
         editorVm.events.collect { event ->
             when (event) {
-                is EditorEvent.FileMissing -> snackbar.showSnackbar(messages.fileMissing(event.name))
-                is EditorEvent.OpenFailed -> snackbar.showSnackbar(messages.openFailed(event.name, event.reason, event.detail))
-                is EditorEvent.SaveFailed -> snackbar.showSnackbar(messages.saveFailed(event.name, event.detail))
-                is EditorEvent.RunFailed -> snackbar.showSnackbar(messages.runFailed(event.name, event.detail))
+                is EditorEvent.FileMissing -> showMessage(messages.fileMissing(event.name))
+                is EditorEvent.OpenFailed -> showMessage(messages.openFailed(event.name, event.reason, event.detail))
+                is EditorEvent.SaveFailed -> showMessage(messages.saveFailed(event.name, event.detail))
+                is EditorEvent.RunFailed -> showMessage(messages.runFailed(event.name, event.detail))
                 is EditorEvent.ConfirmClose -> if (confirmClose.none { it.key == event.tab.key }) confirmClose += event.tab
                 is EditorEvent.Reveal -> editorVm.tabs.value.firstOrNull { it.key == event.key }?.let { tab ->
                     controller.reveal(tab.document, event.line, event.startColumn, event.endColumn)
                 }
                 EditorEvent.RuntimeNotReady -> runtimeSheet = true
-                EditorEvent.NothingToRun -> snackbar.showSnackbar(messages.runNothing)
-                is EditorEvent.UnsupportedRun -> snackbar.showSnackbar(messages.runNotSupported(event.language.displayName))
-                is EditorEvent.BuildSucceeded -> snackbar.showSnackbar(messages.buildSucceeded(event))
+                EditorEvent.NothingToRun -> showMessage(messages.runNothing)
+                is EditorEvent.UnsupportedRun -> showMessage(messages.runNotSupported(event.language.displayName))
+                is EditorEvent.BuildSucceeded -> showMessage(messages.buildSucceeded(event))
                 is EditorEvent.BuildFailed -> {
                     panelVisible = true
                     panelMaximized = false
                     panelProblems = true
-                    snackbar.showSnackbar(messages.buildFailed(event))
+                    showMessage(messages.buildFailed(event))
                 }
                 EditorEvent.RunStarted -> {
                     panelVisible = true
@@ -214,7 +217,7 @@ fun WorkbenchScreen(
                 is EditorEvent.RunStartedOnRunner -> {
                     panelVisible = true
                     panelProblems = false
-                    snackbar.showSnackbar(messages.runStartedOnRunner(event.runnerName))
+                    showMessage(messages.runStartedOnRunner(event.runnerName))
                 }
             }
         }

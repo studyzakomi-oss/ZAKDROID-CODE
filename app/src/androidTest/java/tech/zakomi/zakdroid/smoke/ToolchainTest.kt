@@ -143,10 +143,17 @@ class ToolchainTest {
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
         }
         compose.waitForIdle()
+        // The panel can still be settling after the keyboard closed: tap Restore until the editor is back.
         val restore = str(R.string.panel_restore, "en")
-        if (ui.hasDescription(restore)) ui.clickDescription(restore)
+        val run = str(R.string.action_run, "en")
         try {
-            ui.waitForDescription(str(R.string.action_run, "en"), 30_000)
+            compose.waitUntil(30_000) {
+                if (!ui.hasDescription(run) && ui.hasDescription(restore)) {
+                    runCatching { ui.clickDescription(restore) }
+                    compose.waitForIdle()
+                }
+                ui.hasDescription(run)
+            }
         } catch (e: Throwable) {
             val tree = runCatching { compose.onRoot(useUnmergedTree = false).printToString(maxDepth = 40) }.getOrElse { "(no tree: ${it.message})" }
             throw AssertionError("Run button not on screen after restoring the panel; focused window: ${Smoke.focusedWindow()}\n$tree", e)
