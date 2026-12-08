@@ -40,8 +40,28 @@ run_class() {
 }
 
 : > "$OUT/results.txt"
+
+# The emulator's own launcher sometimes stops responding on slow CI hosts, and its
+# "Application Not Responding" dialog covers the app: every tap then fails with
+# "input event injection ... not directed at a window owned by uid". Background ANRs of
+# other apps are not shown as dialogs, and one already on screen is closed. ANRs of this
+# app are still detected (logcat check below).
+adb shell settings put secure anr_show_background 0 || true
+dismiss_foreign_anr() {
+  local focus
+  focus=$(adb shell dumpsys window displays 2>/dev/null | grep -m1 "mCurrentFocus" || true)
+  case "$focus" in
+    *"Application Not Responding: $PKG"*) ;;
+    *"Application Not Responding"*|*"isn't responding"*)
+      echo "Closing a system ANR dialog: $focus"
+      adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1 || true
+      adb shell am force-stop com.google.android.apps.nexuslauncher || true ;;
+  esac
+}
+dismiss_foreign_anr
 run_class SmokeTest
 if [ "$TOOLCHAIN" = "1" ]; then
+  dismiss_foreign_anr
   run_class ToolchainTest
 else
   echo "ToolchainTest.installToolchainUseTerminalAndRunPrograms NOT-RUN (pull request)" >> "$OUT/results.txt"
@@ -88,6 +108,13 @@ fi
   echo "|---|---|"
   awk '{ print "| `" $1 "` | " $2 " |" }' "$OUT/results.txt"
   echo
+  # Build and Run times measured by ToolchainTest (see Settings > About > Build and Run timings).
+  if grep -qE "ZakdroidSmoke: (TIMING|VERIFY)" "$OUT/logcat.txt"; then
+    echo "### Build and Run timings"
+    echo
+    grep -E "ZakdroidSmoke: (TIMING|VERIFY)" "$OUT/logcat.txt" | sed -E "s/.*ZakdroidSmoke: (TIMING|VERIFY) /- \1 /"
+    echo
+  fi
   [ "$status" = 0 ] && echo "All tests passed; no crash or ANR in logcat." || echo "**Failed.** Logs, screenshots and the installer log are in the \`emulator-results\` artifact."
 } > "$OUT/summary.md"
 cat "$OUT/summary.md"

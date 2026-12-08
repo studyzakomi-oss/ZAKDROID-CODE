@@ -9,6 +9,10 @@ This product includes third-party software; see THIRD_PARTY_LICENSES.md:
 
 - Termux terminal-emulator and terminal-view (Apache-2.0), vendored in
   third_party/termux, derived from Jack Palevich's Terminal Emulator for Android.
+  Modified by zakomi TECH: TerminalSession.java has a Remote Control hook
+  (marked "// zakdroid:"); see third_party/termux/README.md.
+- ZXing core and ZXing Android Embedded (Apache-2.0), Copyright ZXing authors
+  and JourneyApps: QR code generation and scanning for Remote Control.
 - TextMate grammars and language configurations from Visual Studio Code
   (MIT, Copyright (c) Microsoft Corporation), including grammars by Jeff Hykin
   (better-c-syntax, better-cpp-syntax) and MagicStack (MagicPython).

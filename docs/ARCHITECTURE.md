@@ -6,16 +6,18 @@
 :app ──► :editor ──► :core
   │ ──► :terminal ─► :core, :termux-terminal-view ─► :termux-terminal-emulator (JNI: libtermux.so)
   │ ──► :runtime ──► :core, :terminal
+  │ ──► :remote ───► :terminal          (never :runtime)
   └───► :core
 ```
 
 | Module | Package | Responsibility |
 |---|---|---|
-| `:core` | `tech.zakomi.zakdroid.core` | Brand design system (colors, Montserrat/JetBrains Mono, both themes, logo), `FileSystem` abstraction (`LocalFileSystem`, `SafFileSystem`, `WorkspaceFileSystem` router), workspaces and templates, Room (`recent_workspaces`, `open_tabs`), DataStore settings, Hilt core bindings |
-| `:editor` | `tech.zakomi.zakdroid.editor` | sora-editor in Compose (`CodeEditorPane`), `EditorController` (undo/redo, find/replace, cursor), `FindReplaceBar`, TextMate registry (`TextMateSetup`) with VS Code grammars and the two zakomi themes, `EditorDocument` + `DocumentLoader` (UTF-8, BOM, CRLF, binary detection, 8 MB limit) |
+| `:core` | `tech.zakomi.zakdroid.core` | Brand design system (colors, Montserrat/JetBrains Mono, the "zakomi Dark" theme, logo), `FileSystem` abstraction (`LocalFileSystem`, `SafFileSystem`, `WorkspaceFileSystem` router), workspaces and templates, Room (`recent_workspaces`, `open_tabs`), DataStore settings, Hilt core bindings |
+| `:editor` | `tech.zakomi.zakdroid.editor` | sora-editor in Compose (`CodeEditorPane`), `EditorController` (undo/redo, find/replace, cursor), `FindReplaceBar`, TextMate registry (`TextMateSetup`) with VS Code grammars and the "zakomi Dark" theme (Dark Modern token colors), `EditorDocument` + `DocumentLoader` (UTF-8, BOM, CRLF, binary detection, 8 MB limit) |
 | `:terminal` | `tech.zakomi.zakdroid.terminal` | `TerminalSessionManager` (sessions outlive the UI), `TerminalPane` (Termux `TerminalView` in Compose), `ExtraKeysRow` (Esc, Tab, sticky Ctrl/Alt, arrows, Home/End, PgUp/PgDn, symbols), `TerminalPalette` |
 | `:runtime` | `tech.zakomi.zakdroid.runtime` | `RuntimeManager` API, `RuntimeState`, `RunScript` (build + run + exit code + timing), `WorkspaceStager` (SAF → staging copy). Flavor `full`: PRoot + Alpine installer |
-| `:app` | `tech.zakomi.zakdroid` | Activity, branded splash, workbench UI, ViewModels, Settings, About |
+| `:remote` | `tech.zakomi.zakdroid.remote` | Remote Control: frame protocol, pairing (one-time token/code, fingerprints, words), TLS 1.3 endpoints for Runner and Developer, Android Keystore identity, trusted devices, mDNS discovery, `RemoteCoder` (mirrors Run sessions), `RunnerSession`. See `docs/REMOTE_CONTROL.md` |
+| `:app` | `tech.zakomi.zakdroid` | Activity, branded splash, workbench UI, ViewModels, Settings, About, Remote Control screens (`ui/remote`) |
 | `:termux-terminal-*` | `com.termux.*` | Vendored Apache-2.0 sources (see `third_party/termux/README.md`) |
 
 The modules `:lsp`, `:dap`, `:git` and `:plugins` are added in the phase that needs them. No empty placeholder modules exist.
@@ -82,6 +84,7 @@ Compose screen ──intent──► ViewModel ──► store/repository/manage
    - Python: `python3 -u`
    - No AddressSanitizer: it is poorly supported on musl.
 4. A new terminal tab runs the script through PRoot. It prints build time, run time and the exit code.
+5. If a Runner is connected (Remote Control) and the user did not pick "Run on this device", `RemoteCoder.mirror` sends that tab's terminal to the Runner before the program starts (`TerminalSessionManager.mirror`: output listener + size override on the Termux session).
 
 ## The local runtime (flavor `full`)
 
@@ -158,11 +161,12 @@ The guest runs as fake root (`-0`), so `apk add` works for extra packages. It st
 
 ## Theming and accessibility
 
-- **Themes:**
-  - "Zakomi Navy Dark" (default) and "Zakomi Light".
-  - Navy `#0A1F52` for the Activity Bar and Status Bar in both themes.
-  - `#1E3A8A` only as a background (selection, active states) on dark surfaces; `#7DA2FF` for accent text and icons there.
-- **Contrast:** `scripts/check_contrast.py` checks 80 text/UI pairs against WCAG AA; CI fails on any regression. The report is in `docs/CONTRAST.md`.
+- **Theme:** one theme, "zakomi Dark", based on VS Code's Dark Modern (the Light and Navy Dark themes were removed; stored old values load as zakomi Dark, see `ThemeMigrationTest`).
+  - Editor `#1F1F1F`; Side Bar, Activity Bar, Panel, Status Bar and title bar `#181818`; borders `#2B2B2B`.
+  - Text `#CCCCCC` / `#9D9D9D`; accent and focus `#0078D4` (indicators and backgrounds only); link-style text `#4DAAFC`; error `#F85149`; warning `#CCA700`.
+  - Editor tokens: Dark Modern / Dark+ colors (`editor/src/main/assets/textmate/themes/zakomi-dark.json`). Terminal: background `#181818`, text `#CCCCCC`, VS Code's dark ANSI palette (`TerminalPalette`).
+  - The zakomi TECH logo keeps its navy square (`BrandColors`).
+- **Contrast:** `scripts/check_contrast.py` checks 45 text/UI pairs against WCAG AA; CI fails on any regression. The report is in `docs/CONTRAST.md`.
 - **Localization:**
   - English and Arabic; RTL for the whole UI.
   - The editor, terminal and extra-keys row are forced LTR.

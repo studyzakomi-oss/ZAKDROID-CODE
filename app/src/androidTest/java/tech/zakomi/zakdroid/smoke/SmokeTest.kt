@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.rosemoe.sora.widget.CodeEditor
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,9 +48,11 @@ class SmokeTest {
 
     @Test
     fun launchShowsWorkbench() {
-        for (label in listOf(R.string.action_explorer, R.string.action_run, R.string.action_terminal, R.string.action_settings)) {
+        for (label in listOf(R.string.action_explorer, R.string.action_search, R.string.action_terminal, R.string.action_settings)) {
             assertTrue("Activity bar item missing: ${str(label, "en")}", ui.hasDescription(str(label, "en")))
         }
+        // Run lives in the editor title bar and only appears for a runnable file.
+        assertFalse("Run button shown without a file", ui.hasDescription(str(R.string.action_run, "en")))
         assertTrue("Welcome pane missing", ui.hasText(str(R.string.welcome_open_folder, "en")))
     }
 
@@ -58,6 +61,7 @@ class SmokeTest {
         val name = ui.createProject("smoke_c", R.string.template_c)
         waitFor("main.c open in the editor") { onMain { hooks().documents().active?.name } == "main.c" }
         ui.waitForText("main.c")
+        ui.waitForDescription(str(R.string.action_run, "en"))
 
         // Type into the code editor (sora CodeEditor, an Android View) and save with Ctrl+S.
         Smoke.tapAndFocus(Smoke.findView(compose.activity, CodeEditor::class.java))
@@ -93,11 +97,14 @@ class SmokeTest {
         val arabic = str(R.string.run_not_supported, "ar", "Plain Text")
         assertNotEquals("Arabic resources missing", english, arabic)
 
-        ui.clickDescription(str(R.string.action_run, "en"))
+        // Plain text has no Run button; F5 still answers with the localized message.
+        assertFalse("Run button shown for a plain-text file", ui.hasDescription(str(R.string.action_run, "en")))
+        Smoke.sendKey(KeyEvent.KEYCODE_F5)
         ui.waitForText(english)
 
         Smoke.setAppLocale("ar")
-        ui.clickDescription(str(R.string.action_run, "ar"))
+        compose.waitForIdle()
+        Smoke.sendKey(KeyEvent.KEYCODE_F5)
         ui.waitForText(arabic)
         assertEquals("notes.txt", onMain { hooks().documents().active?.name })
     }

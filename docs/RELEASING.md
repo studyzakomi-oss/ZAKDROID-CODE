@@ -1,21 +1,39 @@
 # Releasing and signing
 
-## Pre-releases (alpha / beta)
-Push a tag that contains a dash, such as `v0.1.0-alpha` (or run the **Android CI** workflow manually
-with `release_tag` set, which creates the tag on the built commit). CI creates a GitHub
-**pre-release** with:
-- `app-full-arm64-v8a-debug.apk`
-- `app-full-universal-debug.apk`
-- `zakdroid-proot-source.tar.gz` (GPL source of the bundled PRoot/talloc)
-- `SHA256SUMS.txt`
+## What CI publishes (O1, O2)
 
-Debug APKs are signed with the CI runner's temporary debug key. That key changes
-on every run, so installing a newer alpha can require uninstalling the old one.
+| Signing secrets set? | Pre-release tag (`v0.2.0-alpha`) | Final tag (`v0.2.0`) |
+|---|---|---|
+| **Yes** (all four) | signed, R8-minified, **non-debuggable** release APKs | same |
+| No | debug APKs (debuggable, CI's temporary debug key) + a warning | the release job **fails** on purpose |
 
-## Final releases
-Push a tag without a dash (e.g. `v0.1.0`). CI attaches the **release** APKs
-(R8-minified), signed when the four secrets below exist. If any secret is
-missing, signing is skipped, CI stays green, and the APKs are named `*-unsigned.apk`.
+- Release APKs are named `app-full-arm64-v8a-release.apk` and `app-full-universal-release.apk`.
+  Without a key, Gradle names them `*-release-unsigned.apk`, and CI never publishes those.
+- Before publishing, the release job runs `aapt2 dump badging` on each release APK and stops
+  if it contains `application-debuggable`.
+- Every release also contains `zakdroid-proot-source.tar.gz` (GPL source of PRoot/talloc) and `SHA256SUMS.txt`.
+
+To publish: push a tag (`git tag v0.2.0-alpha && git push origin v0.2.0-alpha`), or run the
+**Android CI** workflow by hand with `release_tag` set (CI then creates the tag on the built commit).
+
+## Steps only the owner can do (by hand, once)
+
+1. **Create the key** on your own computer (section below). Never in CI, never in the repository.
+2. **Back it up** (two offline copies, password stored separately; section at the end).
+3. **Add the four secrets** on GitHub (section below).
+4. **Check** that the next CI run on any branch shows `signed:` for each release APK in the step
+   "Report release signature".
+5. **Publish** the first signed pre-release with a tag.
+6. **Switch phones and tablets to the stable build, once.** The signed release build has the package
+   name `tech.zakomi.zakdroid`; the old alpha downloads were debug builds named
+   `tech.zakomi.zakdroid.debug`, signed with changing keys. On each device:
+   1. In the old app, copy the projects you want to keep out of the app (Explorer → open a folder on
+      shared storage and copy the files, or copy them from the terminal to `/sdcard`). Projects inside
+      the app and the toolchain are deleted with the app.
+   2. Uninstall the old app. (Because the package names differ, Android would also let both stay
+      installed side by side; keep only one, so it is clear which app holds your files.)
+   3. Install `app-full-arm64-v8a-release.apk` and install the toolchain again.
+   From then on, every release installs over the previous one without uninstalling (O1 is closed).
 
 ## Create the release keystore (once, on your Debian machine)
 

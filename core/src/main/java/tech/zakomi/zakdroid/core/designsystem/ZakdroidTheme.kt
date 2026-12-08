@@ -2,64 +2,44 @@ package tech.zakomi.zakdroid.core.designsystem
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import tech.zakomi.zakdroid.core.settings.ThemeId
+import androidx.compose.ui.graphics.Color
 
-private val NavyDarkScheme = darkColorScheme(
-    primary = BrandColors.AccentOnDark,
-    onPrimary = BrandColors.Navy,
-    primaryContainer = BrandColors.Accent,
-    onPrimaryContainer = BrandColors.TextOnNavy,
-    secondary = ZakomiNavyDarkColors.textSecondary,
-    onSecondary = BrandColors.SurfaceDark,
-    background = BrandColors.SurfaceDark,
-    onBackground = ZakomiNavyDarkColors.textPrimary,
-    surface = ZakomiNavyDarkColors.sideBar,
-    onSurface = ZakomiNavyDarkColors.textPrimary,
-    surfaceVariant = ZakomiNavyDarkColors.listHover,
-    onSurfaceVariant = ZakomiNavyDarkColors.textSecondary,
-    surfaceContainer = ZakomiNavyDarkColors.sideBar,
-    surfaceContainerHigh = ZakomiNavyDarkColors.listHover,
-    surfaceContainerHighest = ZakomiNavyDarkColors.listHover,
-    outline = ZakomiNavyDarkColors.border,
-    outlineVariant = ZakomiNavyDarkColors.border,
-    error = ZakomiNavyDarkColors.error,
-    onError = BrandColors.SurfaceDark,
+/** Material colors for dialogs, menus, sheets and fields, from the same Dark Modern palette. */
+private val ZakomiDarkScheme = darkColorScheme(
+    primary = ZakomiDarkColors.accentText,
+    onPrimary = Color(0xFF000000),
+    primaryContainer = ZakomiDarkColors.accent,
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = ZakomiDarkColors.textSecondary,
+    onSecondary = ZakomiDarkColors.editor,
+    background = ZakomiDarkColors.editor,
+    onBackground = ZakomiDarkColors.textPrimary,
+    surface = ZakomiDarkColors.sideBar,
+    onSurface = ZakomiDarkColors.textPrimary,
+    surfaceVariant = ZakomiDarkColors.listHover,
+    onSurfaceVariant = ZakomiDarkColors.textSecondary,
+    surfaceContainerLowest = ZakomiDarkColors.sideBar,
+    surfaceContainerLow = ZakomiDarkColors.sideBar,
+    surfaceContainer = Color(0xFF202020),
+    surfaceContainerHigh = Color(0xFF252526),
+    surfaceContainerHighest = ZakomiDarkColors.listHover,
+    inverseSurface = ZakomiDarkColors.textPrimary,
+    inverseOnSurface = ZakomiDarkColors.editor,
+    outline = Color(0xFF454545),
+    outlineVariant = ZakomiDarkColors.border,
+    error = ZakomiDarkColors.error,
+    onError = Color(0xFF000000),
+    scrim = Color(0xFF000000),
 )
 
-private val LightScheme = lightColorScheme(
-    primary = BrandColors.Accent,
-    onPrimary = BrandColors.TextOnNavy,
-    primaryContainer = ZakomiLightColors.selection,
-    onPrimaryContainer = BrandColors.TextOnLight,
-    secondary = ZakomiLightColors.textSecondary,
-    onSecondary = BrandColors.SurfaceLight,
-    background = BrandColors.SurfaceLight,
-    onBackground = BrandColors.TextOnLight,
-    surface = BrandColors.SurfaceLight,
-    onSurface = BrandColors.TextOnLight,
-    surfaceVariant = ZakomiLightColors.sideBar,
-    onSurfaceVariant = ZakomiLightColors.textSecondary,
-    surfaceContainer = ZakomiLightColors.sideBar,
-    surfaceContainerHigh = ZakomiLightColors.listHover,
-    surfaceContainerHighest = ZakomiLightColors.listHover,
-    outline = ZakomiLightColors.border,
-    outlineVariant = ZakomiLightColors.border,
-    error = ZakomiLightColors.error,
-    onError = BrandColors.TextOnNavy,
-)
-
+/** The app's only theme, "zakomi Dark". */
 @Composable
-fun ZakdroidTheme(themeId: ThemeId, content: @Composable () -> Unit) {
-    val workbench = when (themeId) {
-        ThemeId.NavyDark -> ZakomiNavyDarkColors
-        ThemeId.Light -> ZakomiLightColors
-    }
-    CompositionLocalProvider(LocalWorkbenchColors provides workbench) {
+fun ZakdroidTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalWorkbenchColors provides ZakomiDarkColors) {
         MaterialTheme(
-            colorScheme = if (workbench.isDark) NavyDarkScheme else LightScheme,
+            colorScheme = ZakomiDarkScheme,
             typography = ZakdroidTypography,
             content = content,
         )

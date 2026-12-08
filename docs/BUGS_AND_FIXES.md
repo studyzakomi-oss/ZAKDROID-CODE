@@ -43,6 +43,16 @@ Status: **Fixed** (verified as stated) · **Open** · **Fixed, device check pend
 |---|---|---|---|
 | O3 | Emulator smoke tests in CI. `SmokeTest` covers launch, main UI, creating and opening files, typing and Ctrl+S save (checked on disk), and the "cannot run" message in English and Arabic. `ToolchainTest` installs the toolchain through the UI, types in the terminal, and runs C and Python (stdin) with exit code 0. Every test checks for crashes; logcat is scanned for crashes and ANRs. Report: `docs/S3_EMULATOR_TESTS.md` | CI run 42258050449: 4/4 passed. Not yet shown against a real crash; arm64, tablet layout and SAF are not covered | Fixed (release gating pending the owner's decision) |
 
+## B5. Fixed in the remote-control branch (Phase 1)
+
+| ID | Fix | Verification | Status |
+|---|---|---|---|
+| O12 | Closing a terminal tab whose session had never been shown (no process yet, pid 0) called Termux's `finishIfRunning()`, i.e. `kill(0, SIGKILL)`, which signals the app's own process group. The manager now kills only real pids (`TerminalSessionManager.kill`) | Code reading of the vendored `TerminalSession` (`mShellPid` is 0 until `initializeEmulator`); build + lint | Fixed |
+| O13 | Run could start the program twice when Run (or F5) was pressed again while files were still being saved and staged | Code reading; build + lint | Fixed |
+| O2 (CI part) | The release job publishes the signed, R8-minified, non-debuggable release APKs whenever the signing secrets exist, also for pre-release tags; it checks with `aapt2 dump badging` that no shipped release APK is debuggable; a final tag without signing fails instead of shipping unusable unsigned APKs. Steps for the owner: `docs/RELEASING.md` | YAML parsed; takes effect at the next tag after the owner adds the secrets | Fixed in CI; owner step pending (O1) |
+
+Re-checked items marked "device check pending": D3 (`setTextSize()` still runs before `setTypeface()` in `TerminalPane`), O5 (`TerminalKeepAliveService` unchanged; it still calls `startForeground()` before stopping), O6 (Repair/Reinstall still close running sessions through `TerminalSessionManager.close`, which is now also safe for sessions that never started), O8 (typed events unchanged). None is broken by later code.
+
 ## C. Still open (O3–O10 moved to B–B4)
 
 | ID | Problem | File | Severity | Root cause | Proposed fix | Verification |

@@ -18,11 +18,13 @@ texts ship in the APK under `assets/licenses/`.
 | VS Code grammars + language configurations (c, cpp, python) | vscode @ `a06ee7a` | MIT | Syntax highlighting, brackets, comments, indentation rules | Data files copied unmodified (`editor/src/main/assets/textmate`) |
 | ↳ better-c-syntax, better-cpp-syntax (Jeff Hykin) | via VS Code | MIT | C / C++ grammars | as above |
 | ↳ MagicPython (MagicStack) | via VS Code | MIT | Python grammar | as above |
-| Termux `terminal-emulator`, `terminal-view` | v0.118.3 | Apache-2.0 | Terminal emulation (VT100/xterm), terminal view, PTY JNI | Source vendored in `third_party/termux` (build files and manifests adapted; Java/C unchanged) |
+| Termux `terminal-emulator`, `terminal-view` | v0.118.3 | Apache-2.0 | Terminal emulation (VT100/xterm), terminal view, PTY JNI | Source vendored in `third_party/termux` (build files and manifests adapted; **`TerminalSession.java` modified** for Remote Control, changes marked `// zakdroid:`) |
 | PRoot (Termux fork) | 5.1.107.101 (`b27d81a`) | GPL-2.0-or-later | Runs the Alpine userland without root (ptrace) | Built from source by `scripts/build-proot.sh`; shipped as the **separate executable** `libproot.so` + `libproot-loader.so` |
 | talloc | 2.5.0 (`655f8a6`) | LGPL-3.0-or-later | Memory allocator required by PRoot | Statically linked **into PRoot only**, never into the app |
 | Alpine Linux minirootfs | 3.24.3 | mixed (see below) | Linux userland (musl, BusyBox, apk) | **Downloaded on the device** from dl-cdn.alpinelinux.org, SHA-256 pinned; not in the APK |
 | Alpine packages: `build-base` (gcc, g++, make, binutils, musl-dev), `clang`, `python3`, `py3-pip` | Alpine v3.24 | GPL-2.0/3.0 (GCC, binutils, make), Apache-2.0 WITH LLVM-exception (clang/LLVM), PSF-2.0 (Python), MIT (pip, musl), GPL-2.0 (BusyBox) and others | Compilers and interpreters | Installed on the device by `apk` from Alpine's servers; not in the APK |
+| ZXing core | 3.5.4 | Apache-2.0 | Remote Control: draws the pairing QR code | Unmodified library |
+| ZXing Android Embedded (JourneyApps) | 4.3.0 | Apache-2.0 | Remote Control: scans the pairing QR code with the camera (no Google Play Services) | Unmodified library |
 | Apache Commons Compress | 1.28.0 | Apache-2.0 | Extracts the rootfs `.tar.gz` | Unmodified library |
 | OkHttp / Okio | 5.5.1 / 3.17.0 | Apache-2.0 | Resumable HTTPS download | Unmodified library |
 | AndroidX: Compose (UI, Foundation, Material 3, Material Icons), Activity, Lifecycle, Core, SplashScreen, Room, DataStore, WorkManager, DocumentFile, Hilt-Work | Compose BOM 2026.09.00 and others (`gradle/libs.versions.toml`) | Apache-2.0 | App framework, UI, storage, background work | Unmodified libraries |
@@ -73,7 +75,7 @@ Only modified EPL files must be published under the EPL. We use tm4e unmodified 
 ### Vendored Termux code
 - **Apache-2.0 only:** termux-app as a whole is GPLv3, but `terminal-emulator` and `terminal-view` are covered by the Apache-2.0 exception in termux-app's `LICENSE.md`.
 - **Nothing GPL from Termux:** no other Termux code (termux-shared, the app module) is used.
-- **Changes:** listed in `third_party/termux/README.md`.
+- **Changes:** listed in `third_party/termux/README.md`. `TerminalSession.java` carries a small Remote Control hook (output listener, size override, display-only session), each change marked `// zakdroid:`; Apache-2.0 section 4(b) is met by that marking and the note in `NOTICE`.
 
 ### Trademarks
 The Apache-2.0 license does not cover the zakomi TECH names and logo. See `TRADEMARKS.md`.

@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import tech.zakomi.zakdroid.core.designsystem.ZakomiLightColors
-import tech.zakomi.zakdroid.core.designsystem.ZakomiNavyDarkColors
+import tech.zakomi.zakdroid.core.designsystem.ZakomiDarkColors
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.SettingsRepository
 import tech.zakomi.zakdroid.core.settings.ThemeId
 import tech.zakomi.zakdroid.editor.textmate.TextMateSetup
+import tech.zakomi.zakdroid.remote.android.RoleSwap
 import tech.zakomi.zakdroid.terminal.TerminalPalette
 import tech.zakomi.zakdroid.terminal.TerminalSessionManager
 import androidx.compose.ui.graphics.toArgb
@@ -30,6 +30,7 @@ class AppViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val textMate: TextMateSetup,
     private val terminals: TerminalSessionManager,
+    roleSwap: RoleSwap,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings?> = settingsRepository.settings
@@ -51,6 +52,10 @@ class AppViewModel @Inject constructor(
             if (elapsed < MIN_SPLASH_MS) delay(MIN_SPLASH_MS - elapsed)
             _ready.value = true
         }
+        // Swap roles (Remote Control): show Runner mode or the workbench on this device.
+        viewModelScope.launch {
+            roleSwap.runnerMode.collect { runner -> settingsRepository.update { it.copy(runnerMode = runner) } }
+        }
         viewModelScope.launch {
             settingsRepository.settings.map { it.theme }.distinctUntilChanged().collect { applyTheme(it) }
         }
@@ -61,9 +66,8 @@ class AppViewModel @Inject constructor(
     }
 
     private suspend fun applyTheme(theme: ThemeId) {
-        val colors = if (theme == ThemeId.NavyDark) ZakomiNavyDarkColors else ZakomiLightColors
+        val colors = ZakomiDarkColors
         TerminalPalette.apply(
-            dark = colors.isDark,
             foreground = colors.terminalForeground.toArgb(),
             background = colors.terminalBackground.toArgb(),
             cursor = colors.terminalCursor.toArgb(),

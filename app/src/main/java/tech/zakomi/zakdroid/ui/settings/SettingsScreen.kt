@@ -54,11 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import tech.zakomi.zakdroid.BuildConfig
 import tech.zakomi.zakdroid.R
+import tech.zakomi.zakdroid.ui.remote.TrustedDeviceList
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
 import tech.zakomi.zakdroid.core.settings.AppSettings
 import tech.zakomi.zakdroid.core.settings.AutoSave
-import tech.zakomi.zakdroid.core.settings.ThemeId
 import tech.zakomi.zakdroid.runtime.RuntimeState
 import tech.zakomi.zakdroid.runtime.acceptsInstallRequest
 import tech.zakomi.zakdroid.ui.common.BackgroundActivityCard
@@ -97,6 +98,7 @@ fun ScreenScaffold(title: String, onBack: () -> Unit, content: @Composable (Padd
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenRemote: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     runtimeVm: RuntimeViewModel = hiltViewModel(),
 ) {
@@ -117,22 +119,10 @@ fun SettingsScreen(
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Section(stringResource(R.string.settings_appearance))
-                Text(stringResource(R.string.settings_theme), color = colors.textSecondary, fontSize = 13.sp)
-                Column(Modifier.selectableGroup()) {
-                    ThemeId.entries.forEach { theme ->
-                        val label = stringResource(if (theme == ThemeId.NavyDark) R.string.theme_navy_dark else R.string.theme_light)
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .selectable(settings.theme == theme, role = Role.RadioButton) { viewModel.update { it.copy(theme = theme) } },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = settings.theme == theme, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(label, color = colors.textPrimary)
-                        }
-                    }
+                // One theme only ("zakomi Dark"); shown for information, there is nothing to choose.
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.settings_theme), color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.theme_zakomi_dark), color = colors.textSecondary)
                 }
                 LanguageRow(
                     onClick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -195,6 +185,28 @@ fun SettingsScreen(
                 Section(stringResource(R.string.settings_terminal))
                 Stepper(stringResource(R.string.settings_font_size), settings.terminalFontSizeSp) { size ->
                     viewModel.update { it.copy(terminalFontSizeSp = size) }
+                }
+                SwitchRow(stringResource(R.string.settings_maximize_on_run), stringResource(R.string.settings_maximize_on_run_hint), settings.maximizeTerminalOnRun) { on ->
+                    viewModel.update { it.copy(maximizeTerminalOnRun = on) }
+                }
+                SwitchRow(stringResource(R.string.settings_unbuffered_output), stringResource(R.string.settings_unbuffered_output_hint), settings.unbufferedOutput) { on ->
+                    viewModel.update { it.copy(unbufferedOutput = on) }
+                }
+
+                if (BuildConfig.REMOTE_CONTROL) {
+                    Section(stringResource(R.string.settings_remote))
+                    SwitchRow(stringResource(R.string.settings_runner_mode), stringResource(R.string.settings_runner_mode_hint), settings.runnerMode) { on ->
+                        viewModel.update { it.copy(runnerMode = on) }
+                    }
+                    OutlinedButton(onClick = onOpenRemote, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(stringResource(R.string.remote_connect))
+                    }
+                    val runners by viewModel.remoteDevices.runners.peers.collectAsStateWithLifecycle()
+                    val coders by viewModel.remoteDevices.coders.peers.collectAsStateWithLifecycle()
+                    Text(stringResource(R.string.remote_trusted_runners), color = colors.textPrimary, style = MaterialTheme.typography.titleSmall)
+                    TrustedDeviceList(runners) { viewModel.remoteDevices.runners.forget(it.fingerprintHex) }
+                    Text(stringResource(R.string.remote_trusted_coders), color = colors.textPrimary, style = MaterialTheme.typography.titleSmall)
+                    TrustedDeviceList(coders) { viewModel.remoteDevices.coders.forget(it.fingerprintHex) }
                 }
 
                 Section(stringResource(R.string.background_title))

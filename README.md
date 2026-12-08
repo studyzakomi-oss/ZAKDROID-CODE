@@ -44,7 +44,7 @@ Requirements / المتطلبات: Android 8.0+, arm64 (or x86_64), about 400 MB
   - Tablets get a Side Bar; phones get one pane, an Explorer drawer, and swipe on the path bar to switch tabs.
 - **Explorer:**
   - Internal projects (templates: *C Hello*, *C++ Hello*, *Python script*) and any folder opened with the Storage Access Framework.
-  - Create, rename, move and delete; recursive file-name search; recent folders; open tabs restored per folder.
+  - Create, rename, move and delete; recursive file-name search; recent folders; the last folder, its tabs (in order) and the cursor and scroll position of each file are restored on start.
 - **Editor** (sora-editor 0.24.7):
   - VS Code TextMate grammars for C, C++ and Python.
   - Bracket-pair highlight, auto-indent, auto-closing pairs, identifier completion.
@@ -56,6 +56,9 @@ Requirements / المتطلبات: Android 8.0+, arm64 (or x86_64), about 400 MB
   - Touch key row: Esc, Tab, sticky Ctrl/Alt, arrows, Home/End, PgUp/PgDn, symbols.
 - **Run:**
   - `clang -g -Wall -Wextra -std=c17` (C), `clang++ … -std=c++20` (C++), `python3 -u` (Python).
+  - Separate **Build** (Ctrl+F9) and **Run** (Ctrl+F10; F5 builds and runs) buttons; unchanged files are not recompiled (hash-based binary cache).
+  - **Run Recent** (Ctrl+R): the last 20 files you ran, newest first; prompts without a newline show at once (unbuffered stdout, can be turned off in Settings).
+  - Compiler errors and warnings appear in a **Problems** list and are underlined in the editor.
   - Each run ends by printing the **exit code and execution time**. AddressSanitizer is intentionally off (poor musl support).
 - **Toolchain installer:**
   - Pinned Alpine **3.24.3** (SHA-256 checked); packages `build-base clang python3 py3-pip`.
@@ -91,7 +94,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties   # or export ANDROID_HOME
 ./gradlew :app:assembleFullRelease      # release APK (R8); signed only if ZAKDROID_KEYSTORE* env vars are set
 ./gradlew testDebugUnitTest testFullDebugUnitTest   # unit tests
 ./gradlew :app:lintFullDebug            # lint
-python3 scripts/check_contrast.py       # WCAG AA check of both themes
+python3 scripts/check_contrast.py       # WCAG AA check of the theme
 ```
 
 **PRoot binaries:**

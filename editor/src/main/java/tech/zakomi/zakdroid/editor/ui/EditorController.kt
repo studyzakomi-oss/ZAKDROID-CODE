@@ -1,8 +1,12 @@
 package tech.zakomi.zakdroid.editor.ui
 
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticProvider
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticRegion
+import io.github.rosemoe.sora.lang.diagnostic.DiagnosticsContainer
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import tech.zakomi.zakdroid.editor.document.EditorViewState
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import tech.zakomi.zakdroid.editor.commands.LineCommands
@@ -49,11 +53,90 @@ class EditorController {
 
     internal fun attach(view: CodeEditor) {
         editor = view
+        view.registerDiagnosticProvider(markerProvider)
         refreshHistory()
+    }
+
+    /** Underlines the shown document's [EditorDocument.markers] (Build errors and warnings). */
+    private val markerProvider = object : DiagnosticProvider {
+        override fun provideDiagnostics(container: DiagnosticsContainer) = addMarkers(container)
+    }
+
+    private fun addMarkers(container: DiagnosticsContainer) {
+        val e = editor ?: return
+        val document = shown?.takeIf { e.text === it.content } ?: return
+        val text = e.text
+        for (marker in document.markers) {
+            if (marker.line !in 0 until text.lineCount) continue
+            val length = text.getColumnCount(marker.line)
+            val line = text.getLine(marker.line)
+            val indent = (0 until length).firstOrNull { !line[it].isWhitespace() } ?: 0
+            // From the reported column to the end of its word; the whole line (without indent) if unknown.
+            var start = if (marker.column in 0 until length) marker.column else indent
+            var end = if (marker.column in 0 until length) {
+                (start until length).firstOrNull { !line[it].isLetterOrDigit() && line[it] != '_' }?.takeIf { it > start } ?: (start + 1)
+            } else {
+                length
+            }
+            if (end <= start) {
+                start = indent.coerceAtMost(length)
+                end = length
+            }
+            if (end <= start) continue
+            val severity = if (marker.error) DiagnosticRegion.SEVERITY_ERROR else DiagnosticRegion.SEVERITY_WARNING
+            container.addDiagnostic(DiagnosticRegion(text.getCharIndex(marker.line, start), text.getCharIndex(marker.line, end), severity))
+        }
+    }
+
+    /** Re-draws the underlines after [document]'s markers changed. */
+    fun refreshMarkers(document: EditorDocument) {
+        val e = editor ?: return
+        if (shown === document && e.text === document.content) e.invalidateDiagnostics()
     }
 
     internal fun detach(view: CodeEditor) {
         if (editor === view) editor = null
+    }
+
+    /** The document shown in the view; its [EditorDocument.viewState] follows cursor and scroll. */
+    private var shown: EditorDocument? = null
+    private var restoring = false
+
+    private val _viewStateChanges = MutableStateFlow(0)
+
+    /** Increases whenever the shown document's cursor or scroll changed (to save it, debounced). */
+    val viewStateChanges: StateFlow<Int> = _viewStateChanges.asStateFlow()
+
+    internal fun recordViewState(e: CodeEditor) {
+        val document = shown ?: return
+        if (restoring || e.text !== document.content) return
+        val next = EditorViewState(e.cursor.leftLine, e.cursor.leftColumn, e.offsetY)
+        if (next != document.viewState) {
+            document.viewState = next
+            _viewStateChanges.value++
+        }
+    }
+
+    /** Puts the cursor and the scroll position back where the user left [document]. */
+    internal fun restoreViewState(e: CodeEditor, document: EditorDocument) {
+        shown = document
+        e.invalidateDiagnostics()
+        val state = document.viewState
+        if (state == EditorViewState()) return
+        restoring = true
+        val line = state.line.coerceIn(0, (e.lineCount - 1).coerceAtLeast(0))
+        val column = state.column.coerceIn(0, e.text.getColumnCount(line))
+        e.setSelection(line, column, false)
+        // The view has no size before its first layout; scroll once it has one.
+        e.post {
+            if (e.text === document.content) {
+                val y = state.scrollY.coerceIn(0, e.scrollMaxY.coerceAtLeast(0))
+                e.scroller.forceFinished(true)
+                e.scroller.startScroll(e.offsetX, y, 0, 0, 0)
+                e.invalidate()
+            }
+            restoring = false
+        }
     }
 
     private class Reveal(val document: EditorDocument, val line: Int, val startColumn: Int, val endColumn: Int)
@@ -96,6 +179,18 @@ class EditorController {
     val hasFocus: Boolean get() = editor?.hasFocus() == true
 
     val lineCount: Int get() = editor?.lineCount ?: 0
+
+    fun cut() {
+        editor?.cutText()
+    }
+
+    fun copy() {
+        editor?.copyText()
+    }
+
+    fun paste() {
+        editor?.pasteText()
+    }
 
     fun selectAll() {
         editor?.selectAll()

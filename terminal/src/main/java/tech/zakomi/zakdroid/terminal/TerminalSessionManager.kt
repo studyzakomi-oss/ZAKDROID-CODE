@@ -3,6 +3,9 @@ package tech.zakomi.zakdroid.terminal
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -22,6 +25,8 @@ data class TerminalTab(
     val kind: ShellSpec.Kind,
     val running: Boolean = true,
     val exitCode: Int? = null,
+    /** A Run program has printed nothing for 3 s: the tab says "waiting for input?" ([InputWait]). */
+    val waitingForInput: Boolean = false,
 )
 
 /**
@@ -41,6 +46,30 @@ class TerminalSessionManager @Inject constructor(
     private val _activeId = MutableStateFlow<Int?>(null)
     val activeId: StateFlow<Int?> = _activeId.asStateFlow()
 
+    /** Remote Control: the Run session whose output is mirrored, and who receives it. */
+    private var mirrored: Pair<Int, MirrorListener>? = null
+
+    /** When each session last printed (SystemClock.uptimeMillis), for [InputWait]. */
+    private val lastOutputAt = HashMap<Int, Long>()
+    private val handler = Handler(Looper.getMainLooper())
+    private val checkInputWait = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            _tabs.update { list ->
+                list.map { tab ->
+                    val waiting = InputWait.isWaiting(tab.kind, tab.running, lastOutputAt[tab.id] ?: now, now)
+                    if (waiting != tab.waitingForInput) tab.copy(waitingForInput = waiting) else tab
+                }
+            }
+            if (_tabs.value.any { it.kind == ShellSpec.Kind.Run && it.running }) handler.postDelayed(this, CHECK_MS)
+        }
+    }
+
+    private fun scheduleInputWaitCheck() {
+        handler.removeCallbacks(checkInputWait)
+        handler.postDelayed(checkInputWait, CHECK_MS)
+    }
+
     /** The view currently showing a session; it receives screen updates. */
     internal var attachedView: TerminalView? = null
 
@@ -57,6 +86,8 @@ class TerminalSessionManager @Inject constructor(
         session.mSessionName = id.toString()
         sessions[id] = session
         _tabs.update { it + TerminalTab(id, spec.title, spec.kind) }
+        lastOutputAt[id] = SystemClock.uptimeMillis()
+        if (spec.kind == ShellSpec.Kind.Run) scheduleInputWaitCheck()
         _activeId.value = id
         updateKeepAlive()
         return id
@@ -67,15 +98,82 @@ class TerminalSessionManager @Inject constructor(
     }
 
     fun close(id: Int) {
-        sessions.remove(id)?.let { session ->
-            // Termux only SIGKILLs the shell (PRoot); its guest programs would keep running.
-            if (session.isRunning) ProcessTree.current.killTree(session.pid)
-            session.finishIfRunning()
-        }
+        if (mirrored?.first == id) stopMirror()
+        sessions.remove(id)?.let(::kill)
+        lastOutputAt.remove(id)
         _tabs.update { list -> list.filterNot { it.id == id } }
         if (_activeId.value == id) _activeId.value = _tabs.value.lastOrNull()?.id
         updateKeepAlive()
     }
+
+    /**
+     * Kills [session]'s process tree. A session that was never shown has no process yet
+     * (pid 0); Termux's finishIfRunning() would then call kill(0, SIGKILL), which signals
+     * the app's own process group, so it is only called for a real pid.
+     */
+    private fun kill(session: TerminalSession) {
+        val pid = session.pid
+        if (pid <= 0) return
+        // Termux only SIGKILLs the shell (PRoot); its guest programs would keep running.
+        ProcessTree.current.killTree(pid)
+        session.finishIfRunning()
+    }
+
+    /** Kills the program of tab [id] (whole process tree) but keeps the tab and its output. */
+    fun stop(id: Int) {
+        sessions[id]?.let(::kill)
+    }
+
+    // ---- Remote Control mirroring (only Run sessions; main thread) ----------------------------
+
+    /** Receives the mirrored session's output and its end. */
+    interface MirrorListener {
+        fun onOutput(data: ByteArray, offset: Int, count: Int)
+        fun onExit(exitCode: Int)
+    }
+
+    /**
+     * Mirrors Run session [id] at [columns] x [rows]: its output goes to [listener] and its pty
+     * takes that size (the other device is the display). Starts the program if no view has
+     * shown it yet. Returns false for shells, finished or unknown sessions: an interactive
+     * shell is never mirrored. Replaces any previous mirror.
+     */
+    fun mirror(id: Int, columns: Int, rows: Int, listener: MirrorListener): Boolean {
+        val tab = _tabs.value.firstOrNull { it.id == id } ?: return false
+        val session = sessions[id] ?: return false
+        if (tab.kind != ShellSpec.Kind.Run || !tab.running) return false
+        stopMirror()
+        mirrored = id to listener
+        session.setOutputListener { data, offset, count -> listener.onOutput(data, offset, count) }
+        session.setSizeOverride(columns, rows)
+        return true
+    }
+
+    /** The mirrored display changed size. */
+    fun resizeMirror(columns: Int, rows: Int) {
+        val id = mirrored?.first ?: return
+        sessions[id]?.setSizeOverride(columns, rows)
+    }
+
+    /** Sends input typed on the mirroring display to the mirrored program. */
+    fun writeToMirror(data: ByteArray) {
+        val id = mirrored?.first ?: return
+        val session = sessions[id] ?: return
+        if (session.isRunning) session.write(data, 0, data.size)
+    }
+
+    /** Ends mirroring; the session's local view size applies again. */
+    fun stopMirror() {
+        val (id, _) = mirrored ?: return
+        mirrored = null
+        sessions[id]?.let {
+            it.setOutputListener(null)
+            it.clearSizeOverride()
+        }
+        attachedView?.let { view -> view.post { view.updateSize(); view.invalidate() } }
+    }
+
+    val mirroredId: Int? get() = mirrored?.first
 
     fun closeAll() {
         sessions.keys.toList().forEach(::close)
@@ -98,6 +196,12 @@ class TerminalSessionManager @Inject constructor(
 
     private val client = object : TerminalSessionClient {
         override fun onTextChanged(changedSession: TerminalSession) {
+            idOf(changedSession)?.let { id ->
+                lastOutputAt[id] = SystemClock.uptimeMillis()
+                if (_tabs.value.any { it.id == id && it.waitingForInput }) {
+                    _tabs.update { list -> list.map { if (it.id == id) it.copy(waitingForInput = false) else it } }
+                }
+            }
             val view = attachedView ?: return
             if (view.currentSession === changedSession) view.onScreenUpdated()
         }
@@ -107,7 +211,11 @@ class TerminalSessionManager @Inject constructor(
         override fun onSessionFinished(finishedSession: TerminalSession) {
             val id = idOf(finishedSession) ?: return
             val exit = finishedSession.exitStatus
-            _tabs.update { list -> list.map { if (it.id == id) it.copy(running = false, exitCode = exit) else it } }
+            _tabs.update { list -> list.map { if (it.id == id) it.copy(running = false, exitCode = exit, waitingForInput = false) else it } }
+            mirrored?.takeIf { it.first == id }?.let { (_, listener) ->
+                stopMirror()
+                listener.onExit(exit)
+            }
             updateKeepAlive()
             attachedView?.takeIf { it.currentSession === finishedSession }?.invalidate()
         }
@@ -141,6 +249,7 @@ class TerminalSessionManager @Inject constructor(
     }
 
     private companion object {
+        const val CHECK_MS = 500L
         const val TAG = "ZdTerminal"
         const val TRANSCRIPT_ROWS = 3000
     }

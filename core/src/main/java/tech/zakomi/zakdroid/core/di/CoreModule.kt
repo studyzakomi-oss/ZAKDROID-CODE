@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import tech.zakomi.zakdroid.core.data.OpenTabDao
+import tech.zakomi.zakdroid.core.data.RecentRunDao
 import tech.zakomi.zakdroid.core.data.RecentWorkspaceDao
 import tech.zakomi.zakdroid.core.data.ZakdroidDatabase
 import tech.zakomi.zakdroid.core.fs.FileSystem
@@ -52,6 +53,9 @@ object CoreProvidesModule {
 
     @Provides
     fun openTabDao(db: ZakdroidDatabase): OpenTabDao = db.openTabDao()
+
+    @Provides
+    fun recentRunDao(db: ZakdroidDatabase): RecentRunDao = db.recentRunDao()
 }
 
 @Module

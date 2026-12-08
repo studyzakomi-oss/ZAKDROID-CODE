@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,10 +38,8 @@ fun ActivityBar(
     explorerSelected: Boolean,
     searchSelected: Boolean,
     terminalSelected: Boolean,
-    running: Boolean,
     onExplorer: () -> Unit,
     onSearch: () -> Unit,
-    onRun: () -> Unit,
     onTerminal: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -58,7 +54,6 @@ fun ActivityBar(
         }
         ActivityItem(Icons.Outlined.Description, stringResource(R.string.action_explorer), explorerSelected, onExplorer)
         ActivityItem(Icons.Outlined.Search, stringResource(R.string.action_search), searchSelected, onSearch)
-        ActivityItem(Icons.Filled.PlayArrow, stringResource(R.string.action_run), false, onRun, busy = running)
         ActivityItem(Icons.Outlined.Terminal, stringResource(R.string.action_terminal), terminalSelected, onTerminal)
         Spacer(Modifier.weight(1f))
         ActivityItem(Icons.Outlined.Settings, stringResource(R.string.action_settings), false, onSettings)
@@ -72,7 +67,6 @@ private fun ActivityItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    busy: Boolean = false,
 ) {
     val colors = WorkbenchTheme
     Box(
@@ -95,15 +89,11 @@ private fun ActivityItem(
                     .background(colors.activityBarIndicator),
             )
         }
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = colors.activityBarIconActive, strokeWidth = 2.dp)
-        } else {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (selected) colors.activityBarIconActive else colors.activityBarIcon,
-                modifier = Modifier.size(26.dp),
-            )
-        }
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) colors.activityBarIconActive else colors.activityBarIcon,
+            modifier = Modifier.size(26.dp),
+        )
     }
 }

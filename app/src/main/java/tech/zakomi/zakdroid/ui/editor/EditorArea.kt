@@ -23,10 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Hardware
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +60,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -80,6 +85,7 @@ fun EditorArea(
     controller: EditorController,
     viewModel: EditorViewModel,
     swipeToSwitchTabs: Boolean,
+    run: RunButtonState,
     actions: EditorActions,
     emptyContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,7 +95,12 @@ fun EditorArea(
     val search by controller.search.collectAsState()
     Column(modifier.background(colors.editor)) {
         if (tabs.isNotEmpty()) {
-            TabStrip(tabs, activeKey, viewModel)
+            Row(Modifier.fillMaxWidth().height(40.dp).background(colors.tabBar)) {
+                TabStrip(tabs, activeKey, viewModel, Modifier.weight(1f))
+                // Save, next to Run, while the file has unsaved changes (VS Code shows it in the title bar).
+                if (active != null && active.dirty) SaveAction(onSave = viewModel::saveActive)
+                if (run.visible && active != null) RunActions(run)
+            }
         }
         if (active != null) {
             EditorToolbar(
@@ -129,6 +140,124 @@ fun EditorArea(
     }
 }
 
+/**
+ * The Build (hammer) and Run (play) buttons at the end of the tab row, next to each other.
+ *
+ * @param visible only when the active file can be built and run (C, C++, Python).
+ * @param busy a run is being prepared or a program started by Run is still running.
+ * @param building a build (Build, or the build step of Run) is running.
+ * @param onRunOnSecondScreen shown in the dropdown only when a Runner is connected (Remote Control).
+ */
+class RunButtonState(
+    val visible: Boolean,
+    val busy: Boolean,
+    val onRun: () -> Unit,
+    val building: Boolean = false,
+    val onBuild: () -> Unit = {},
+    val onStop: () -> Unit,
+    val onRunHere: () -> Unit = onRun,
+    val onRunOnSecondScreen: (() -> Unit)? = null,
+)
+
+@Composable
+private fun SaveAction(onSave: () -> Unit) {
+    val colors = WorkbenchTheme
+    val label = stringResource(R.string.command_save)
+    Row(Modifier.fillMaxHeight().background(colors.tabBar), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(colors.border))
+        Box(
+            Modifier.size(40.dp).clickable(onClickLabel = label, onClick = onSave).semantics {
+                contentDescription = label
+                role = Role.Button
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Save, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RunActions(run: RunButtonState) {
+    val colors = WorkbenchTheme
+    val runLabel = stringResource(R.string.action_run)
+    val stopLabel = stringResource(R.string.run_stop)
+    val runningLabel = stringResource(R.string.run_running)
+    var menu by remember { mutableStateOf(false) }
+    val buildLabel = stringResource(R.string.command_build)
+    Row(Modifier.fillMaxHeight().background(colors.tabBar), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(colors.border))
+        // Build: compile only (Ctrl+F9). Theme text color; the accent ring while it builds.
+        Box(
+            Modifier
+                .size(40.dp)
+                .clickable(onClickLabel = buildLabel, onClick = run.onBuild)
+                .semantics {
+                    contentDescription = buildLabel
+                    role = Role.Button
+                    if (run.building) stateDescription = runningLabel
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (run.building) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = colors.accentText, strokeWidth = 2.dp)
+                Icon(Icons.Outlined.Hardware, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(13.dp))
+            } else {
+                Icon(Icons.Outlined.Hardware, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            }
+        }
+        Box(
+            Modifier
+                .size(40.dp)
+                .combinedClickable(
+                    onClick = run.onRun,
+                    onClickLabel = runLabel,
+                    // Long-press stops the running program (its terminal tab and output stay).
+                    onLongClick = if (run.busy) run.onStop else null,
+                    onLongClickLabel = if (run.busy) stopLabel else null,
+                )
+                .semantics {
+                    contentDescription = runLabel
+                    role = Role.Button
+                    if (run.busy) {
+                        stateDescription = runningLabel
+                        customActions = listOf(CustomAccessibilityAction(stopLabel) { run.onStop(); true })
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (run.busy) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = colors.success, strokeWidth = 2.dp)
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.success, modifier = Modifier.size(14.dp))
+            } else {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.success, modifier = Modifier.size(22.dp))
+            }
+        }
+        Box {
+            Box(
+                Modifier
+                    .width(22.dp)
+                    .height(40.dp)
+                    .clickable(onClickLabel = stringResource(R.string.run_options)) { menu = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = stringResource(R.string.run_options), tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.run_on_this_device)) }, onClick = { menu = false; run.onRunHere() })
+                run.onRunOnSecondScreen?.let { second ->
+                    DropdownMenuItem(text = { Text(stringResource(R.string.run_on_second_screen)) }, onClick = { menu = false; second() })
+                }
+                if (run.busy) {
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(stopLabel) }, onClick = { menu = false; run.onStop() })
+                }
+            }
+        }
+    }
+}
+
 /** Workbench actions offered by the editor's overflow menu (touch access to keyboard commands). */
 class EditorActions(
     val onGoToLine: () -> Unit,
@@ -139,7 +268,7 @@ class EditorActions(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TabStrip(tabs: List<OpenTab>, activeKey: String?, viewModel: EditorViewModel) {
+private fun TabStrip(tabs: List<OpenTab>, activeKey: String?, viewModel: EditorViewModel, modifier: Modifier) {
     val onSelect = viewModel::activate
     val onClose = viewModel::requestClose
     val colors = WorkbenchTheme
@@ -150,7 +279,7 @@ private fun TabStrip(tabs: List<OpenTab>, activeKey: String?, viewModel: EditorV
     val listState = rememberLazyListState()
     val activeIndex = tabs.indexOfFirst { it.key == activeKey }
     LaunchedEffect(activeIndex) { if (activeIndex >= 0) listState.animateScrollToItem(activeIndex) }
-    LazyRow(state = listState, modifier = Modifier.fillMaxWidth().height(40.dp).background(colors.tabBar)) {
+    LazyRow(state = listState, modifier = modifier.fillMaxHeight().background(colors.tabBar)) {
         itemsIndexed(tabs, key = { _, tab -> tab.key }) { _, tab ->
             val isActive = tab.key == activeKey
             Box(

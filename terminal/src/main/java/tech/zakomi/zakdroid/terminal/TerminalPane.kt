@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.res.ResourcesCompat
+import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 import tech.zakomi.zakdroid.core.R as CoreR
 
@@ -26,6 +27,50 @@ fun TerminalPane(
     keys: ExtraKeysState,
     onFontScale: (Float) -> Unit,
     modifier: Modifier = Modifier,
+) {
+    TerminalViewHost(
+        session = { manager.session(sessionId) },
+        fontSizeSp = fontSizeSp,
+        keys = keys,
+        onFontScale = onFontScale,
+        onAttached = { manager.attachedView = it },
+        onReleased = { if (manager.attachedView === it) manager.attachedView = null },
+        modifier = modifier,
+    )
+}
+
+/**
+ * Shows a [DisplayTerminal]: a terminal without a process whose screen is fed from elsewhere
+ * (Remote Control's Runner). Typing and the touch key row go to [DisplayTerminal]'s input callback.
+ */
+@Composable
+fun DisplayTerminalPane(
+    terminal: DisplayTerminal,
+    fontSizeSp: Int,
+    keys: ExtraKeysState,
+    onFontScale: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TerminalViewHost(
+        session = { terminal.session },
+        fontSizeSp = fontSizeSp,
+        keys = keys,
+        onFontScale = onFontScale,
+        onAttached = { terminal.view = it },
+        onReleased = { if (terminal.view === it) terminal.view = null },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun TerminalViewHost(
+    session: () -> TerminalSession?,
+    fontSizeSp: Int,
+    keys: ExtraKeysState,
+    onFontScale: (Float) -> Unit,
+    onAttached: (TerminalView) -> Unit,
+    onReleased: (TerminalView) -> Unit,
+    modifier: Modifier,
 ) {
     val currentOnFontScale = rememberUpdatedState(onFontScale)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -51,7 +96,7 @@ fun TerminalPane(
                     setTextSize(px)
                     tag = px
                     ResourcesCompat.getFont(context, CoreR.font.jetbrains_mono_regular)?.let(::setTypeface)
-                    manager.attachedView = this
+                    onAttached(this)
                     keys.view = this
                 }
             },
@@ -62,16 +107,16 @@ fun TerminalPane(
                     view.setTextSize(px)
                     view.tag = px
                 }
-                val session = manager.session(sessionId)
-                if (session != null && view.currentSession !== session) {
-                    view.attachSession(session)
+                val current = session()
+                if (current != null && view.currentSession !== current) {
+                    view.attachSession(current)
                     view.requestFocus()
                 }
-                manager.attachedView = view
+                onAttached(view)
                 keys.view = view
             },
             onRelease = { view ->
-                if (manager.attachedView === view) manager.attachedView = null
+                onReleased(view)
                 if (keys.view === view) keys.view = null
             },
         )

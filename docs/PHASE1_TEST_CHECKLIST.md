@@ -17,8 +17,8 @@ Mark each line ✅ / ❌ and note the device and Android version.
   - Welcome page in the editor area.
 
 ## B. Themes (WCAG AA)
-- [ ] B1 Settings → Color theme → **Zakomi Light**: the workbench, syntax colors and terminal all switch. Text stays readable everywhere.
-- [ ] B2 Back to **Zakomi Navy Dark**. Accent text and icons are light blue (#7DA2FF); the selection background is #1E3A8A.
+- [ ] B1 Settings → Color theme shows **zakomi Dark** (no choice). Editor #1F1F1F; bars #181818; the active tab has a blue (#0078D4) top line.
+- [ ] B2 After updating from a version that used Light or Navy Dark, the app opens normally in zakomi Dark; no light or navy surface remains (splash, dialogs, menus, terminal).
 
 ## C. Explorer
 - [ ] C1 Welcome → **New project…** → name `hello`, template **C — Hello world** → `main.c` opens in a tab.
@@ -78,7 +78,7 @@ Mark each line ✅ / ❌ and note the device and Android version.
 
 ## G. Terminal
 - [ ] G1 Terminal icon / **+** opens `sh 1`, `sh 2`; tabs switch and close. The shell starts in the project folder.
-- [ ] G2 `clang --version`, `python3 --version`, `pip --version`, `apk add htop` all work. `ls --color` shows colors in both themes.
+- [ ] G2 `clang --version`, `python3 --version`, `pip --version`, `apk add htop` all work. `ls --color` shows readable colors.
 - [ ] G3 Extra keys: ESC, TAB (completion), CTRL/ALT (sticky, highlighted while armed), arrows (shell history), HOME/END, PGUP/PGDN, `- / | ~ _ &`.
 - [ ] G4 Long-press to select text → Copy; long-press → Paste.
 - [ ] G5 Pinch zoom changes the terminal font size (also saved in Settings).

@@ -16,6 +16,11 @@ class ExtraKeysState {
     /** The view keys are sent to; set by [TerminalPane]. */
     internal var view: TerminalView? = null
 
+    /** Moves keyboard focus to the terminal view, if one is shown. */
+    fun requestFocus() {
+        view?.requestFocus()
+    }
+
     fun consumeCtrl(): Boolean = ctrl.also { if (it) ctrl = false }
     fun consumeAlt(): Boolean = alt.also { if (it) alt = false }
 }

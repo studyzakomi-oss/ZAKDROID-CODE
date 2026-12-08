@@ -10,10 +10,12 @@ android {
 
     defaultConfig {
         applicationId = "tech.zakomi.zakdroid"
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 10
+        versionName = "0.1.9"
         // Emulator smoke tests (app/src/androidTest); CI runs them with `am instrument`.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Remote Control (docs/REMOTE_CONTROL.md). false hides every entry point.
+        buildConfigField("boolean", "REMOTE_CONTROL", "true")
     }
 
     buildFeatures {
@@ -80,6 +82,7 @@ dependencies {
     implementation(project(":editor"))
     implementation(project(":terminal"))
     implementation(project(":runtime"))
+    implementation(project(":remote"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.documentfile)
@@ -88,6 +91,11 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.work.runtime.ktx)
+    // Remote Control's QR scanner (no Google Play Services; F-Droid compatible). Apache-2.0.
+    implementation(libs.zxing.android.embedded) {
+        exclude(group = "com.google.zxing", module = "core")
+    }
+    implementation(libs.zxing.core)
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
 
