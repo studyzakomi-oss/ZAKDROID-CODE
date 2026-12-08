@@ -143,7 +143,7 @@ class ToolchainTest {
             runActiveFile()
             // Give the program time to print; it is now waiting in scanf either way.
             Thread.sleep(8_000)
-            val visible = activeTranscript().contains("Enter: ")
+            val visible = activeTranscript().contains("Enter:")
             Log.i(Smoke.TAG, "VERIFY cause (unbuffered stdout OFF, musl): prompt visible before input = $visible")
             Log.i(Smoke.TAG, "TIMING verify: with the fix OFF the prompt ${if (visible) "still shows (cause is not musl buffering)" else "stays hidden (musl buffering confirmed)"}")
             Smoke.tapAndFocus(Smoke.findView(compose.activity, TerminalView::class.java))
@@ -162,7 +162,8 @@ class ToolchainTest {
         replaceActiveText(source)
         runActiveFile()
         // No input has been sent: "Enter: " (no newline) must already be on screen.
-        waitForTranscript("$file prompt before any input", 3 * 60_000L) { it.contains("Enter: ") }
+        // (The transcript trims trailing spaces, so on screen it reads "Enter:".)
+        waitForTranscript("$file prompt before any input", 3 * 60_000L) { it.contains("Enter:") }
         if (activeTranscript().contains("got ")) throw AssertionError("$file: output after input appeared before input was sent")
         Log.i(Smoke.TAG, "VERIFY $file: prompt visible before input = true")
         val timing = waitForRunTiming(file)
