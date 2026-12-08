@@ -6,7 +6,10 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import android.view.KeyEvent
 import androidx.compose.ui.test.printToString
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -143,17 +146,33 @@ class ToolchainTest {
             WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
         }
         compose.waitForIdle()
-        // The panel can still be settling after the keyboard closed: tap Restore until the editor is back.
+        // The panel can still be settling after the keyboard closed: tap Restore (or press Back,
+        // which also returns to the editor) until the editor's Run button is on screen.
         val restore = str(R.string.panel_restore, "en")
         val run = str(R.string.action_run, "en")
         try {
-            compose.waitUntil(30_000) {
-                if (!ui.hasDescription(run) && ui.hasDescription(restore)) {
-                    runCatching { ui.clickDescription(restore) }
-                    compose.waitForIdle()
+            for (attempt in 1..15) {
+                compose.waitForIdle()
+                if (ui.hasDescription(run)) return
+                // Back only while maximized: there it returns to the editor (it would leave the app otherwise).
+                val action = when {
+                    !ui.hasDescription(restore) -> "wait"
+                    attempt % 2 == 1 -> "tap Restore"
+                    else -> "press Back"
                 }
-                ui.hasDescription(run)
+                Log.w(Smoke.TAG, "showEditor attempt $attempt: $action")
+                val result = runCatching {
+                    if (action == "tap Restore") {
+                        val nodes = compose.onAllNodesWithContentDescription(restore)
+                        nodes[0].performClick()
+                    } else if (action == "press Back") {
+                        Smoke.sendKey(KeyEvent.KEYCODE_BACK)
+                    }
+                }
+                result.exceptionOrNull()?.let { Log.w(Smoke.TAG, "showEditor: $action failed", it) }
+                Thread.sleep(1_000)
             }
+            throw AssertionError("still not visible")
         } catch (e: Throwable) {
             val tree = runCatching { compose.onRoot(useUnmergedTree = false).printToString(maxDepth = 40) }.getOrElse { "(no tree: ${it.message})" }
             throw AssertionError("Run button not on screen after restoring the panel; focused window: ${Smoke.focusedWindow()}\n$tree", e)
