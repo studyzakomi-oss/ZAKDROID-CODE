@@ -6,12 +6,13 @@ import tech.zakomi.zakdroid.core.workspace.StoragePaths
  * Builds the POSIX sh scripts for Build and Run.
  *
  * Build runs without a terminal (its output is parsed into Problems) and prints
- * `@@zd <step> <uptime>` markers so each step can be timed. Run only starts the program
- * in a terminal and prints the exit code and execution time.
+ * `@@zd <step>` markers; the host times each step by when the marker arrives (the guest's
+ * /proc/uptime is not readable on every device). Run only starts the program in a
+ * terminal and prints the exit code and execution time.
  *
- * Every process start under PRoot is slow (ptrace), so the scripts use shell builtins
- * only: time comes from `read < /proc/uptime` and is computed with `$(( ))`, never with
- * `cut`, `awk`, `date` or a command substitution.
+ * Every process start under PRoot is slow (ptrace), so the scripts use shell builtins:
+ * time comes from `read < /proc/uptime` and `$(( ))`. Only where /proc/uptime cannot be
+ * read does the footer fall back to `date` (whole seconds).
  */
 object RunScript {
     /** Compiler flags. AddressSanitizer is deliberately absent: it is poorly supported on musl. */
@@ -49,7 +50,7 @@ object RunScript {
     /** Compiles and links (C/C++) or syntax-checks (Python) [target]. Runs nothing. */
     fun buildScript(target: RunTarget): String {
         val src = quote(target.guestFile)
-        val mark = { step: String -> "read _u _x < /proc/uptime 2>/dev/null || _u=0.00; echo \"$MARKER$step \$_u\"" }
+        val mark = { step: String -> "echo \"$MARKER$step\"" }
         val body = when (target.language) {
             RunLanguage.Python -> """
                 |PYTHONPYCACHEPREFIX=/tmp/zakdroid-pycache python3 -m py_compile $src || exit ${'$'}?
@@ -75,7 +76,7 @@ object RunScript {
 
     /**
      * Starts the program (built by [buildScript] for C/C++) and prints exit code and time.
-     * Before the program starts, the guest uptime is written to [timingFile] for diagnostics.
+     * Just before the program starts, [timingFile] is created (a builtin): the host times the start by it.
      */
     fun runScript(target: RunTarget, timingFile: String): String {
         val name = quote(target.fileName)
@@ -84,14 +85,17 @@ object RunScript {
             RunLanguage.C, RunLanguage.Cpp -> quote(binary(target)!!)
         }
         return """
-            |now() { read _u _x < /proc/uptime 2>/dev/null || _u=0.00; _c=${'$'}(( ${'$'}{_u%.*} * 100 + 1${'$'}{_u#*.} - 100 )); }
+            |now() {
+            |  if read _u _x 2>/dev/null < /proc/uptime; then _c=${'$'}(( ${'$'}{_u%.*} * 100 + 1${'$'}{_u#*.} - 100 ))
+            |  else _c=${'$'}(( ${'$'}(date +%s) * 100 )); fi
+            |}
             |footer() {
             |  if [ "${'$'}1" -eq 0 ]; then color=32; else color=31; fi
             |  printf '\n\033[1;%sm■ %s exited with code %d · %s s\033[0m\n' "${'$'}color" $name "${'$'}1" "${'$'}2"
             |}
             |now
-            |echo "${'$'}_u" > ${quote(timingFile)} 2>/dev/null
             |t0=${'$'}_c
+            |: > ${quote(timingFile)} 2>/dev/null
             |$command
             |status=${'$'}?
             |now

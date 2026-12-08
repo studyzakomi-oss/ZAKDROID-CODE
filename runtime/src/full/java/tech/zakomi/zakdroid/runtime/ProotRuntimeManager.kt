@@ -172,8 +172,8 @@ class ProotRuntimeManager @Inject constructor(
                     process.inputStream.bufferedReader().useLines { lines ->
                         for (line in lines) {
                             if (line.startsWith(RunScript.MARKER)) {
-                                val parts = line.removePrefix(RunScript.MARKER).split(' ')
-                                parts.getOrNull(1)?.toDoubleOrNull()?.let { markers[parts[0]] = (it * 1000).toLong() }
+                                // Timed on the host clock when the marker arrives.
+                                markers[line.removePrefix(RunScript.MARKER).trim()] = SystemClock.elapsedRealtime()
                             } else if (output.length < MAX_OUTPUT) {
                                 output.append(line).append('\n')
                             }
@@ -220,13 +220,11 @@ class ProotRuntimeManager @Inject constructor(
         return RunLaunch(spec) {
             withContext(Dispatchers.IO) {
                 withTimeoutOrNull(60_000) {
-                    var uptime: Long? = null
-                    while (uptime == null) {
-                        uptime = hostFile.takeIf { it.isFile }?.readText()?.trim()?.toDoubleOrNull()?.let { (it * 1000).toLong() }
-                        if (uptime == null) delay(25)
-                    }
+                    // The script creates the file just before it starts the program.
+                    while (!hostFile.isFile) delay(10)
+                    val startedAt = SystemClock.elapsedRealtime()
                     hostFile.delete()
-                    uptime
+                    startedAt
                 }
             }
         }

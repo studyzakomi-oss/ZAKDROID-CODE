@@ -64,7 +64,7 @@ data class BuildResult(
 
 /**
  * A program started by [RuntimeManager.run]. [programStarted] waits until the program is about
- * to start and returns the device uptime (ms, as SystemClock.elapsedRealtime) at that moment,
+ * to start and returns SystemClock.elapsedRealtime at that moment (seen on the host),
  * or null if it did not start within a minute.
  */
 class RunLaunch(val spec: ShellSpec, val programStarted: suspend () -> Long?)

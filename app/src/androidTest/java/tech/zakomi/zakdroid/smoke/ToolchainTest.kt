@@ -6,6 +6,8 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -143,7 +145,12 @@ class ToolchainTest {
         compose.waitForIdle()
         val restore = str(R.string.panel_restore, "en")
         if (ui.hasDescription(restore)) ui.clickDescription(restore)
-        ui.waitForDescription(str(R.string.action_run, "en"), 30_000)
+        try {
+            ui.waitForDescription(str(R.string.action_run, "en"), 30_000)
+        } catch (e: Throwable) {
+            val tree = runCatching { compose.onRoot(useUnmergedTree = false).printToString(maxDepth = 40) }.getOrElse { "(no tree: ${it.message})" }
+            throw AssertionError("Run button not on screen after restoring the panel; focused window: ${Smoke.focusedWindow()}\n$tree", e)
+        }
     }
 
     /** Taps Run and waits for the new terminal tab it opens (after the build, which can take minutes on an emulator). */

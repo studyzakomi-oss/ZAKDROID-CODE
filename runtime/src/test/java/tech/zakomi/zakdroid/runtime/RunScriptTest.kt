@@ -30,8 +30,10 @@ class RunScriptTest {
     @Test
     fun `build prints a marker per step and never starts the program`() {
         val script = RunScript.buildScript(target(RunLanguage.C, "main.c"))
-        listOf("start", "compiled", "linked").forEach { assertTrue(script.contains("echo \"${RunScript.MARKER}$it \$_u\"")) }
+        listOf("start", "compiled", "linked").forEach { assertTrue(script.contains("echo \"${RunScript.MARKER}$it\"")) }
         assertFalse(script.contains("exited with code"))
+        // Timed on the host by when each marker arrives: no clock reads, no helper processes.
+        listOf("/proc/uptime", "date ", "cut ", "awk ").forEach { assertFalse("build uses $it", script.contains(it)) }
     }
 
     @Test
@@ -55,8 +57,11 @@ class RunScriptTest {
             val script = RunScript.runScript(target(language, "x.${language.name.lowercase()}"), "/home/user/.zakdroid/timing/run-1")
             assertTrue(script.contains("exited with code %d · %s s"))
             assertTrue(script.contains("footer \"\$status\""))
-            assertTrue(script.contains("> '/home/user/.zakdroid/timing/run-1'"))
-            listOf("cut ", "awk ", "date ", "\$(now", "\$(since").forEach { assertFalse("$language uses $it", script.contains(it)) }
+            assertTrue(script.contains(": > '/home/user/.zakdroid/timing/run-1'"))
+            listOf("cut ", "awk ", "\$(now", "\$(since").forEach { assertFalse("$language uses $it", script.contains(it)) }
+            // The clock is the /proc/uptime builtin read; `date` only where that file cannot be read.
+            assertTrue(script.contains("if read _u _x 2>/dev/null < /proc/uptime; then"))
+            assertTrue(script.indexOf("date +%s") > script.indexOf("else"))
         }
     }
 
