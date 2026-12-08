@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import tech.zakomi.zakdroid.core.data.OpenTabDao
 import tech.zakomi.zakdroid.core.data.OpenTabEntity
+import tech.zakomi.zakdroid.core.data.RecentRunDao
+import tech.zakomi.zakdroid.core.data.RecentRunEntity
 import tech.zakomi.zakdroid.core.data.RecentWorkspaceDao
 import tech.zakomi.zakdroid.core.data.RecentWorkspaceEntity
 import tech.zakomi.zakdroid.core.di.IoDispatcher
@@ -28,11 +30,34 @@ class WorkspaceRepository @Inject constructor(
     private val paths: StoragePaths,
     private val recentDao: RecentWorkspaceDao,
     private val tabDao: OpenTabDao,
+    private val runDao: RecentRunDao,
     @IoDispatcher private val io: CoroutineDispatcher,
 ) {
     val recentWorkspaces: Flow<List<Workspace>> = recentDao.observeRecent().map { list ->
         list.map { Workspace(it.name, FileRef.fromKey(it.rootKey), WorkspaceKind.valueOf(it.kind), it.lastOpened) }
     }
+
+    /** "Run Recent": the last [RecentRun.LIMIT] files that were saved and run, newest first. */
+    val recentRuns: Flow<List<RecentRun>> = runDao.observe(RecentRun.LIMIT).map { list ->
+        list.map {
+            RecentRun(
+                file = FileRef.fromKey(it.fileKey),
+                name = it.name,
+                relativePath = it.relativePath,
+                workspace = Workspace(it.workspaceName, FileRef.fromKey(it.workspaceKey), WorkspaceKind.valueOf(it.workspaceKind)),
+                lastRun = it.lastRun,
+            )
+        }
+    }
+
+    suspend fun markRun(workspace: Workspace, file: FileRef, name: String, relativePath: String) = withContext(io) {
+        runDao.record(
+            RecentRunEntity(file.key, name, relativePath, workspace.id, workspace.name, workspace.kind.name, System.currentTimeMillis()),
+            keep = RecentRun.LIMIT,
+        )
+    }
+
+    suspend fun forgetRun(file: FileRef) = withContext(io) { runDao.delete(file.key) }
 
     suspend fun markOpened(workspace: Workspace) {
         recentDao.upsert(
@@ -43,6 +68,7 @@ class WorkspaceRepository @Inject constructor(
     suspend fun forget(workspace: Workspace) {
         recentDao.delete(workspace.id)
         tabDao.clear(workspace.id)
+        runDao.deleteWorkspace(workspace.id)
         if (workspace.kind == WorkspaceKind.Saf) {
             runCatching {
                 context.contentResolver.releasePersistableUriPermission(

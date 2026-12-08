@@ -24,3 +24,15 @@ data class OpenTabEntity(
     /** Vertical scroll offset of the editor in pixels (added in schema version 2). */
     @ColumnInfo(name = "scroll_y", defaultValue = "0") val scrollY: Int = 0,
 )
+
+/** A file that was saved and run ("Run Recent", Ctrl+R; added in schema version 3). */
+@Entity(tableName = "recent_runs", primaryKeys = ["file_key"])
+data class RecentRunEntity(
+    @ColumnInfo(name = "file_key") val fileKey: String,
+    val name: String,
+    @ColumnInfo(name = "relative_path") val relativePath: String,
+    @ColumnInfo(name = "workspace_key") val workspaceKey: String,
+    @ColumnInfo(name = "workspace_name") val workspaceName: String,
+    @ColumnInfo(name = "workspace_kind") val workspaceKind: String,
+    @ColumnInfo(name = "last_run") val lastRun: Long,
+)

@@ -5,6 +5,16 @@ Bug IDs (D1, O4, …) refer to [`docs/BUGS_AND_FIXES.md`](docs/BUGS_AND_FIXES.md
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-08
+### Fixed
+- **C/C++ programs looked frozen** when they printed a prompt without a newline and then read input (`printf("Enter: "); scanf(...)` or `cout << "Enter: "; cin >> x;`): the terminal stayed empty and the program silently waited. Cause: the toolchain is Alpine Linux with the musl C library, and musl does not flush a line-buffered stdout before reading stdin (glibc and Android's bionic do). Fix: every C/C++ Build links a small extra object from the app's own files whose constructor makes stdout unbuffered; your source file is not changed. C++ `cout` stays synced with stdio and tied to `cin`, so it is covered too. The build cache includes this object, so programs built by 0.1.8 are rebuilt once.
+
+### Added
+- Setting **"Show output immediately (unbuffered stdout)"** (Settings → Run, on by default), explained in English and Arabic. Turn it off to get musl's default buffering (faster for programs that print a lot).
+- While a program runs and has printed nothing for 3 seconds, its terminal tab shows **"Running… (waiting for input?)"**, so you know to type.
+- **Run Recent** (Ctrl+R, and in the Build menu and Command Palette): the last 20 files that were saved and run, newest first, from any folder. Picking one opens it (and its folder) and runs it, like the Termux `zc` tool.
+- Emulator test: a C and a C++ program with a prompt without a newline must show the prompt before any input is sent; a diagnostic run with the setting off records whether musl buffering is the cause.
+
 ## [0.1.8] - 2026-12-08
 ### Added
 - **Build and Run as separate buttons** (like Code::Blocks): a hammer **Build** button next to **Run** in the editor title bar. Build compiles only and shows "Build succeeded" or the errors; Python Build is a syntax check (`python3 -m py_compile`). Run builds first when the program is missing or out of date, and does not run when the build fails. Shortcuts: Ctrl+F9 Build, Ctrl+F10 Run, F5 Build and Run; also in the Command Palette and the new **Build** menu.

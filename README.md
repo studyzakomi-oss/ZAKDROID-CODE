@@ -57,6 +57,7 @@ Requirements / المتطلبات: Android 8.0+, arm64 (or x86_64), about 400 MB
 - **Run:**
   - `clang -g -Wall -Wextra -std=c17` (C), `clang++ … -std=c++20` (C++), `python3 -u` (Python).
   - Separate **Build** (Ctrl+F9) and **Run** (Ctrl+F10; F5 builds and runs) buttons; unchanged files are not recompiled (hash-based binary cache).
+  - **Run Recent** (Ctrl+R): the last 20 files you ran, newest first; prompts without a newline show at once (unbuffered stdout, can be turned off in Settings).
   - Compiler errors and warnings appear in a **Problems** list and are underlined in the editor.
   - Each run ends by printing the **exit code and execution time**. AddressSanitizer is intentionally off (poor musl support).
 - **Toolchain installer:**

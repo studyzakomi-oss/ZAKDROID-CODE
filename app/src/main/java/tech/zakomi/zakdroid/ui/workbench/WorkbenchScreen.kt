@@ -157,6 +157,7 @@ fun WorkbenchScreen(
     var sideView by rememberSaveable { mutableStateOf(SideView.Explorer) }
     var searchFocusRequest by remember { mutableIntStateOf(0) }
     var quickPick by remember { mutableStateOf<QuickPickMode?>(null) }
+    val recentRuns by editorVm.recentRuns.collectAsStateWithLifecycle()
     var panelVisible by rememberSaveable { mutableStateOf(false) }
     // Focus Run: the Panel fills the editor area (VS Code's "Maximize Panel Size"). The program keeps running on restore.
     var panelMaximized by rememberSaveable { mutableStateOf(false) }
@@ -368,6 +369,8 @@ fun WorkbenchScreen(
             ctrl && event.keyCode == KeyEvent.KEYCODE_COMMA -> { onOpenSettings(); true }
             // Code::Blocks keys: Ctrl+F9 Build, Ctrl+F10 Run; F5 Build and Run.
             ctrl && event.keyCode == KeyEvent.KEYCODE_F9 -> { editorVm.buildActive(); true }
+            // Run Recent, like the "zc" Termux helper: the last files that were run.
+            ctrl && !shift && !alt && event.keyCode == KeyEvent.KEYCODE_R && !inTerminal -> { quickPick = QuickPickMode.RecentRuns; true }
             ctrl && event.keyCode == KeyEvent.KEYCODE_F10 -> { editorVm.runActive(); true }
             event.keyCode == KeyEvent.KEYCODE_F5 -> { editorVm.runActive(); true }
             else -> false
@@ -407,6 +410,7 @@ fun WorkbenchScreen(
         MenuEntry(stringResource(R.string.command_build), "Ctrl+F9", canRun) { editorVm.buildActive() },
         MenuEntry(stringResource(R.string.command_run), "Ctrl+F10", canRun) { editorVm.runActive() },
         MenuEntry(stringResource(R.string.command_build_and_run), "F5", canRun) { editorVm.runActive() },
+        MenuEntry(stringResource(R.string.command_run_recent), "Ctrl+R") { quickPick = QuickPickMode.RecentRuns },
         MenuEntry.Divider,
         MenuEntry(stringResource(R.string.command_show_problems)) { panelVisible = true; panelProblems = true },
     )
@@ -635,6 +639,7 @@ fun WorkbenchScreen(
             command(R.string.command_build, "Ctrl+F9", canRun) { editorVm.buildActive() },
             command(R.string.command_run, "Ctrl+F10", canRun) { editorVm.runActive() },
             command(R.string.command_build_and_run, "F5", canRun) { editorVm.runActive() },
+            command(R.string.command_run_recent, "Ctrl+R") { quickPick = QuickPickMode.RecentRuns },
             command(R.string.command_show_problems) { panelVisible = true; panelProblems = true },
             command(R.string.command_run_on_second_screen, enabled = runner != null) { editorVm.runActive(RunPlace.SecondScreen) },
             command(R.string.command_stop_run, enabled = terminalTabs.any { it.kind == ShellSpec.Kind.Run && it.running }) { editorVm.stopRunning() },
@@ -690,6 +695,8 @@ fun WorkbenchScreen(
                 onGotoLine = { line, column -> controller.gotoLine(line, column) },
                 onGotoSymbol = { symbol -> activeTab?.let { controller.reveal(it.document, symbol.line) } },
                 onDismiss = { quickPick = null },
+                recentRuns = recentRuns,
+                onRunRecent = editorVm::runRecent,
             )
         }
     }

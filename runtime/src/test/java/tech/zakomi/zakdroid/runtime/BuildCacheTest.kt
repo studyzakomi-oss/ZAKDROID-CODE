@@ -67,4 +67,14 @@ class BuildCacheTest {
         BuildCache.invalidate(stamp)
         assertFalse(BuildCache.isCurrent(stamp, binary, k))
     }
+
+    @Test
+    fun `binaries built before the unbuffered-stdout object get a new key`() {
+        val src = tmp.newFile("prompt.c").apply { writeText("int main(void){return 0;}") }
+        val target = RunTarget(RunLanguage.C, "prompt.c", "/home/user/prompt.c", "/home/user")
+        val before = key(src)
+        val now = key(src, flags = RunScript.C_FLAGS + UnbufferedStdout.cacheTag(target))
+        assertNotEquals(before, now)
+        assertNotEquals(now, key(src, flags = RunScript.C_FLAGS + UnbufferedStdout.cacheTag(target.copy(unbufferedStdout = false))))
+    }
 }

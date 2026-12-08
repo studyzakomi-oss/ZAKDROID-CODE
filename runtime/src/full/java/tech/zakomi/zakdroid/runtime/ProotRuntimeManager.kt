@@ -156,6 +156,7 @@ class ProotRuntimeManager @Inject constructor(
         }
         BuildCache.invalidate(files.stamp)
         paths.prootTmp.mkdirs()
+        if (target.unbufferedStdout && target.language != RunLanguage.Python) writeUnbufferedSource()
         val argv = proot.argv(target.guestWorkDir.ifEmpty { StoragePaths.GUEST_HOME }, listOf("/bin/sh", "-c", RunScript.buildScript(target)), extraEnv = listOf(BUILD_TAG))
         val spawnedAt = SystemClock.elapsedRealtime()
         val process = ProcessBuilder(argv).apply {
@@ -238,8 +239,21 @@ class ProotRuntimeManager @Inject constructor(
         val stamp = File(hostOf(RunScript.outputDir(target)), target.fileName + ".key")
         val compiler = RunScript.compiler(target.language) ?: "python3"
         return BuildFiles(source, binary, stamp) {
-            BuildCache.key(AlpineRelease.VERSION, compiler, RunScript.flags(target.language), source)
+            // The unbuffered-stdout object is part of the binary: a change rebuilds once.
+            BuildCache.key(AlpineRelease.VERSION, compiler, RunScript.flags(target.language) + UnbufferedStdout.cacheTag(target), source)
         }
+    }
+
+    /** Writes the app's unbuffered-stdout C file into the guest (once per version). */
+    private fun writeUnbufferedSource() {
+        val file = hostOf(UnbufferedStdout.guestSource)
+        if (file.isFile && file.readText() == UnbufferedStdout.SOURCE) return
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(UnbufferedStdout.SOURCE)
+        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        // A stale object of the same name would not match this source: build it again.
+        hostOf(UnbufferedStdout.guestObject).delete()
     }
 
     /** Host path of a guest path under /home/user. */

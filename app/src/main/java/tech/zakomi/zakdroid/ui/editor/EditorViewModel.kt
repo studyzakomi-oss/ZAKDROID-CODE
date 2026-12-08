@@ -1,5 +1,9 @@
 package tech.zakomi.zakdroid.ui.editor
 
+import tech.zakomi.zakdroid.core.workspace.RecentRun
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -146,6 +150,12 @@ class EditorViewModel @Inject constructor(
     private var restoredFor: String? = null
     // While tabs are being reopened, nothing is saved: a partial list would overwrite the saved one.
     private var restoring = false
+    /** The workspace whose tabs have been restored (for Run Recent in another folder). */
+    private val restoredWorkspace = MutableStateFlow<String?>(null)
+
+    /** "Run Recent" (Ctrl+R): the last 20 files that were saved and run, newest first. */
+    val recentRuns: StateFlow<List<RecentRun>> = repository.recentRuns
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private var persistJob: Job? = null
     private val saveMutex = Mutex()
     private val recentlyClosed = ArrayDeque<ClosedTab>()
@@ -163,6 +173,7 @@ class EditorViewModel @Inject constructor(
                         if (ws != null) restoreTabs(ws)
                     } finally {
                         restoring = false
+                        restoredWorkspace.value = ws?.id
                     }
                 }
             }
@@ -194,6 +205,31 @@ class EditorViewModel @Inject constructor(
 
     fun open(ref: FileRef, name: String, relativePath: String, activate: Boolean = true) {
         viewModelScope.launch { openInternal(ref, name, relativePath, activate) }
+    }
+
+    /**
+     * Run Recent: opens [run]'s folder if another one is open, then the file, and runs it.
+     * A file that no longer exists is removed from the list.
+     */
+    fun runRecent(run: RecentRun) {
+        viewModelScope.launch {
+            if (session.current.value?.id != run.workspace.id) {
+                if (!repository.hasAccess(run.workspace)) {
+                    _events.send(EditorEvent.FileMissing(run.name))
+                    return@launch
+                }
+                session.open(run.workspace)
+                // Wait until that folder's own tabs are back, so they do not replace this one.
+                withTimeoutOrNull(10_000) { restoredWorkspace.first { it == run.workspace.id } } ?: return@launch
+            }
+            if (fs.stat(run.file) == null) {
+                runCatching { repository.forgetRun(run.file) }
+                _events.send(EditorEvent.FileMissing(run.name))
+                return@launch
+            }
+            openInternal(run.file, run.name, run.relativePath, activate = true)
+            if (documents.active?.key == run.file.key) runActive()
+        }
     }
 
     /** Opens the file (or switches to its tab) and jumps to a 0-based position, selecting up to [endColumn]. */
@@ -385,7 +421,13 @@ class EditorViewModel @Inject constructor(
         val begin = SystemClock.elapsedRealtime()
         if (!saveAllInternal()) return null
         val guestFile = stager.prepare(workspace, tab.document.ref, tab.relativePath)
-        val target = RunTarget(language, tab.name, guestFile, guestFile.substringBeforeLast('/'))
+        val target = RunTarget(
+            language,
+            tab.name,
+            guestFile,
+            guestFile.substringBeforeLast('/'),
+            unbufferedStdout = settings.value.unbufferedOutput,
+        )
         return Prepared(tab, workspace, target, SystemClock.elapsedRealtime() - begin)
     }
 
@@ -459,6 +501,12 @@ class EditorViewModel @Inject constructor(
                 val launch = runtime.run(prepared.target)
                 val id = terminals.open(launch.spec)
                 timings.add(timing)
+                // "Run Recent" (Ctrl+R) lists it first from now on.
+                viewModelScope.launch(NonCancellable) {
+                    runCatching {
+                        repository.markRun(prepared.workspace, prepared.tab.document.ref, prepared.tab.name, prepared.tab.relativePath)
+                    }
+                }
                 // The time until the program starts includes PRoot's start in the new terminal.
                 viewModelScope.launch {
                     launch.programStarted()?.let { startedAt ->

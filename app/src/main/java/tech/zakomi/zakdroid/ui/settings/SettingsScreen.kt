@@ -189,6 +189,9 @@ fun SettingsScreen(
                 SwitchRow(stringResource(R.string.settings_maximize_on_run), stringResource(R.string.settings_maximize_on_run_hint), settings.maximizeTerminalOnRun) { on ->
                     viewModel.update { it.copy(maximizeTerminalOnRun = on) }
                 }
+                SwitchRow(stringResource(R.string.settings_unbuffered_output), stringResource(R.string.settings_unbuffered_output_hint), settings.unbufferedOutput) { on ->
+                    viewModel.update { it.copy(unbufferedOutput = on) }
+                }
 
                 if (BuildConfig.REMOTE_CONTROL) {
                     Section(stringResource(R.string.settings_remote))

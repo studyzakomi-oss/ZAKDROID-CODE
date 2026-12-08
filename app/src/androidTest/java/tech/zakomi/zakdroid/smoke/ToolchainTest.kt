@@ -123,7 +123,64 @@ class ToolchainTest {
         waitForTranscript("Python output and exit code", 60_000) {
             it.contains("Hello, Zakomi! Welcome to zakdroid-code.") && it.contains("exited with code 0")
         }
+
+        // 7. A prompt without a newline, then reading stdin: the prompt must show BEFORE any input
+        // (0.1.9 fix: musl does not flush line-buffered stdout before reading stdin).
+        promptShowsBeforeInput("tc_prompt_c", R.string.template_c, "main.c", PROMPT_C)
+        promptShowsBeforeInput("tc_prompt_cpp", R.string.template_cpp, "main.cpp", PROMPT_CPP)
+
+        // 8. Verify the cause: with the setting off the same C program is linked without the fix.
+        val settings = hooks().settings()
+        kotlinx.coroutines.runBlocking { settings.update { it.copy(unbufferedOutput = false) } }
+        try {
+            ui.goToWelcome()
+            ui.createProject("tc_prompt_off", R.string.template_c)
+            waitFor("main.c open") { onMain { hooks().documents().active?.name } == "main.c" }
+            replaceActiveText(PROMPT_C)
+            runActiveFile()
+            // Give the program time to print; it is now waiting in scanf either way.
+            Thread.sleep(8_000)
+            val visible = activeTranscript().contains("Enter: ")
+            Log.i(Smoke.TAG, "VERIFY cause (unbuffered stdout OFF, musl): prompt visible before input = $visible")
+            Log.i(Smoke.TAG, "TIMING verify: with the fix OFF the prompt ${if (visible) "still shows (cause is not musl buffering)" else "stays hidden (musl buffering confirmed)"}")
+            Smoke.tapAndFocus(Smoke.findView(compose.activity, TerminalView::class.java))
+            Smoke.instrumentation.sendStringSync("5\n")
+            waitForTranscript("program ends after input (fix off)", 60_000) { it.contains("got 5") && it.contains("exited with code 0") }
+        } finally {
+            kotlinx.coroutines.runBlocking { settings.update { it.copy(unbufferedOutput = true) } }
+        }
     }
+
+    /** Creates a [template] project, replaces [file] with [source], runs it and checks the prompt shows before input. */
+    private fun promptShowsBeforeInput(prefix: String, template: Int, file: String, source: String) {
+        ui.goToWelcome()
+        ui.createProject(prefix, template)
+        waitFor("$file open") { onMain { hooks().documents().active?.name } == file }
+        replaceActiveText(source)
+        runActiveFile()
+        // No input has been sent: "Enter: " (no newline) must already be on screen.
+        waitForTranscript("$file prompt before any input", 3 * 60_000L) { it.contains("Enter: ") }
+        if (activeTranscript().contains("got ")) throw AssertionError("$file: output after input appeared before input was sent")
+        Log.i(Smoke.TAG, "VERIFY $file: prompt visible before input = true")
+        val timing = waitForRunTiming(file)
+        Log.i(Smoke.TAG, "TIMING $file prompt run: ${timing.describe()}")
+        Smoke.tapAndFocus(Smoke.findView(compose.activity, TerminalView::class.java))
+        Smoke.instrumentation.sendStringSync("42\n")
+        waitForTranscript("$file output after input", 60_000) { it.contains("got 42") && it.contains("exited with code 0") }
+        showEditor()
+    }
+
+    /** Replaces the whole text of the active editor tab (the Run saves it first). */
+    private fun replaceActiveText(source: String) = onMain {
+        val content = hooks().documents().active!!.document.content
+        val last = content.lineCount - 1
+        content.replace(0, 0, last, content.getColumnCount(last), source)
+    }
+
+    private fun activeTranscript(): String = onMain {
+        val terminals = hooks().terminals()
+        terminals.activeId.value?.let { terminals.session(it)?.emulator?.screen?.transcriptText }
+    }.orEmpty()
 
     // ---- helpers ---------------------------------------------------------------------------
 
@@ -235,4 +292,30 @@ class ToolchainTest {
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) = Smoke.waitFor(what, 20_000, condition = condition)
+
+    private companion object {
+        val PROMPT_C = """
+            |#include <stdio.h>
+            |
+            |int main(void) {
+            |    int x = 0;
+            |    printf("Enter: ");
+            |    if (scanf("%d", &x) != 1) return 1;
+            |    printf("got %d\n", x);
+            |    return 0;
+            |}
+            |""".trimMargin()
+
+        val PROMPT_CPP = """
+            |#include <iostream>
+            |
+            |int main() {
+            |    int x = 0;
+            |    std::cout << "Enter: ";
+            |    if (!(std::cin >> x)) return 1;
+            |    std::cout << "got " << x << std::endl;
+            |    return 0;
+            |}
+            |""".trimMargin()
+    }
 }

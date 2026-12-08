@@ -62,11 +62,16 @@ object RunScript {
                 val dir = outputDir(target)
                 val obj = quote("$dir/main.o")
                 val out = quote(binary(target)!!)
+                // The app's unbuffered-stdout object, compiled once per version (see UnbufferedStdout).
+                val support = if (target.unbufferedStdout) quote(UnbufferedStdout.guestObject) else null
+                val supportStep = support?.let {
+                    "[ -f $it ] || clang -O2 -c -o $it ${quote(UnbufferedStdout.guestSource)} || exit ${'$'}?\n"
+                }.orEmpty()
                 """
                 |[ -d ${quote(dir)} ] || mkdir -p ${quote(dir)} || exit 1
                 |$compiler $flags -c -o $obj $src || exit ${'$'}?
                 |${mark("compiled")}
-                |$compiler -o $out $obj${libs(target.language)} || exit ${'$'}?
+                |$supportStep$compiler -o $out $obj${support?.let { " $it" }.orEmpty()}${libs(target.language)} || exit ${'$'}?
                 |${mark("linked")}
                 """.trimMargin()
             }

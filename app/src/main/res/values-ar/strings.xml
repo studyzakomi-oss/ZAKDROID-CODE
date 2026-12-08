@@ -7,6 +7,7 @@
     <string name="action_run">تشغيل</string>
     <string name="run_stop">إيقاف</string>
     <string name="run_running">قيد التشغيل</string>
+    <string name="terminal_waiting_for_input">قيد التشغيل… (ينتظر إدخالًا؟)</string>
     <string name="run_options">خيارات التشغيل</string>
     <string name="run_on_this_device">التشغيل على هذا الجهاز</string>
     <string name="run_on_second_screen">التشغيل على الشاشة الثانية</string>
@@ -53,6 +54,9 @@
     <string name="menu_paste">لصق</string>
     <string name="menu_build">بناء</string>
     <string name="command_build">بناء</string>
+    <string name="command_run_recent">تشغيل ملف حديث…</string>
+    <string name="quick_hint_recent_runs">شغّل ملفًا شغّلته مؤخرًا</string>
+    <string name="quick_no_recent_runs">لم يُشغَّل أي ملف بعد. تظهر هنا الملفات التي تشغّلها، الأحدث أولًا.</string>
     <string name="command_build_and_run">بناء وتشغيل</string>
     <string name="command_show_problems">إظهار المشكلات</string>
     <string name="build_succeeded">نجح البناء: %1$s (%2$s ث)</string>
@@ -158,6 +162,8 @@
     <string name="settings_tab_size">حجم المسافة البادئة</string>
     <string name="settings_terminal">الطرفية</string>
     <string name="settings_maximize_on_run">عند التشغيل: تكبير الطرفية</string>
+    <string name="settings_unbuffered_output">إظهار المخرجات فورًا (stdout بلا تخزين مؤقت)</string>
+    <string name="settings_unbuffered_output_hint">تطبع برامج C وC++‎ كل حرف فور كتابته، فيظهر سطر مثل printf("Enter: ")‎ قبل أن ينتظر البرنامج الإدخال. بدون ذلك تُبقيه مكتبة C في سلسلة الأدوات (musl) مخفيًا حتى سطر جديد. لا يتغير ملفك المصدري. مخرجات Python فورية دائمًا.</string>
     <string name="settings_maximize_on_run_hint">يعرض التشغيلُ الطرفيةَ بكامل الارتفاع. يعيدك زر الرجوع أو «استعادة» أو Ctrl+J إلى المحرر، ويستمر البرنامج في العمل.</string>
     <string name="settings_remote">التحكم عن بُعد</string>
     <string name="settings_runner_mode">استخدام هذا الجهاز كمُشغِّل</string>

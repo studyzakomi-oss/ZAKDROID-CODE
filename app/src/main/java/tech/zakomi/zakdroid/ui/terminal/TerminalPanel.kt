@@ -32,6 +32,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -109,6 +111,16 @@ fun TerminalPanel(
                     ) {
                         val prefix = if (tab.kind == ShellSpec.Kind.Run) "▶ " else ""
                         Text(prefix + tab.title, color = if (isActive) colors.tabActiveText else colors.tabInactiveText, fontSize = 12.sp, maxLines = 1)
+                        if (tab.waitingForInput) {
+                            // Nothing printed for 3 s: the program probably waits for the user to type.
+                            Text(
+                                " · " + stringResource(R.string.terminal_waiting_for_input),
+                                color = colors.accentText,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                         tab.exitCode?.takeIf { !tab.running }?.let { code ->
                             Text(
                                 " · " + stringResource(R.string.terminal_exited, code),

@@ -8,6 +8,7 @@
     <string name="action_run">Run</string>
     <string name="run_stop">Stop</string>
     <string name="run_running">Running</string>
+    <string name="terminal_waiting_for_input">Running… (waiting for input?)</string>
     <string name="run_options">Run options</string>
     <string name="run_on_this_device">Run on this device</string>
     <string name="run_on_second_screen">Run on second screen</string>
@@ -54,6 +55,9 @@
     <string name="menu_paste">Paste</string>
     <string name="menu_build">Build</string>
     <string name="command_build">Build</string>
+    <string name="command_run_recent">Run Recent…</string>
+    <string name="quick_hint_recent_runs">Run a recent file</string>
+    <string name="quick_no_recent_runs">No file has been run yet. Files you run appear here, newest first.</string>
     <string name="command_build_and_run">Build and Run</string>
     <string name="command_show_problems">Show Problems</string>
     <string name="build_succeeded">Build succeeded: %1$s (%2$s s)</string>
@@ -160,6 +164,8 @@
     <string name="settings_tab_size">Tab size</string>
     <string name="settings_terminal">Terminal</string>
     <string name="settings_maximize_on_run">On Run: maximize the terminal</string>
+    <string name="settings_unbuffered_output">Show output immediately (unbuffered stdout)</string>
+    <string name="settings_unbuffered_output_hint">C and C++ programs print every character at once, so a prompt such as printf("Enter: ") appears before the program waits for input. The toolchain\'s C library (musl) would otherwise keep it hidden until a newline. Your source file is not changed. Python output is always immediate.</string>
     <string name="settings_maximize_on_run_hint">Run shows the terminal at full height. Back, Restore or Ctrl+J returns to the editor; the program keeps running.</string>
     <string name="settings_remote">Remote Control</string>
     <string name="settings_runner_mode">Use this device as a Runner</string>

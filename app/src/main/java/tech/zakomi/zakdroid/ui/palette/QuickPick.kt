@@ -72,6 +72,7 @@ import tech.zakomi.zakdroid.core.designsystem.JetBrainsMono
 import tech.zakomi.zakdroid.core.designsystem.WorkbenchTheme
 import tech.zakomi.zakdroid.core.search.FuzzyMatcher
 import tech.zakomi.zakdroid.core.search.WorkspaceFile
+import tech.zakomi.zakdroid.core.workspace.RecentRun
 import tech.zakomi.zakdroid.editor.outline.DocumentSymbol
 import tech.zakomi.zakdroid.editor.outline.SymbolKind
 
@@ -80,7 +81,10 @@ enum class QuickPickMode(val prefix: String) {
     Files(""),
     Commands(">"),
     Line(":"),
-    Symbols("@");
+    Symbols("@"),
+
+    /** "Run Recent" (Ctrl+R): only opened by that command; typing filters the list. */
+    RecentRuns("");
 
     companion object {
         fun of(text: String): QuickPickMode = when {
@@ -124,12 +128,14 @@ fun QuickPick(
     onGotoLine: (line: Int, column: Int) -> Unit,
     onGotoSymbol: (DocumentSymbol) -> Unit,
     onDismiss: () -> Unit,
+    recentRuns: List<RecentRun> = emptyList(),
+    onRunRecent: (RecentRun) -> Unit = {},
     viewModel: QuickOpenViewModel = hiltViewModel(),
 ) {
     val colors = WorkbenchTheme
     var input by remember { mutableStateOf(TextFieldValue(initialMode.prefix, TextRange(initialMode.prefix.length))) }
     var selected by remember { mutableIntStateOf(0) }
-    val mode = QuickPickMode.of(input.text)
+    val mode = if (initialMode == QuickPickMode.RecentRuns) QuickPickMode.RecentRuns else QuickPickMode.of(input.text)
     val query = input.text.removePrefix(mode.prefix).trim()
     val files by viewModel.state.collectAsStateWithLifecycle()
     val symbols by produceState<List<DocumentSymbol>?>(null) { value = loadSymbols() }
@@ -175,6 +181,16 @@ fun QuickPick(
                 )
             }
         }
+        QuickPickMode.RecentRuns -> recentRuns
+            .mapNotNull { run -> FuzzyMatcher.match(query, run.name)?.let { run to it } }
+            .let { hits -> if (query.isEmpty()) hits else hits.sortedByDescending { it.second.score } }
+            .map { (run, hit) ->
+                PickRow(
+                    title = highlighted(run.name, hit.positions, highlight),
+                    detail = (run.workspace.name + "/" + run.relativePath.substringBeforeLast('/', "")).trimEnd('/'),
+                    onPick = { onRunRecent(run) },
+                )
+            }
         QuickPickMode.Symbols -> symbols.orEmpty()
             .mapNotNull { symbol -> FuzzyMatcher.match(query, symbol.name)?.let { symbol to it } }
             .let { hits -> if (query.isEmpty()) hits else hits.sortedByDescending { it.second.score } }
@@ -206,9 +222,11 @@ fun QuickPick(
             QuickPickMode.Commands -> R.string.quick_hint_commands
             QuickPickMode.Line -> R.string.quick_hint_line
             QuickPickMode.Symbols -> R.string.quick_hint_symbols
+            QuickPickMode.RecentRuns -> R.string.quick_hint_recent_runs
         },
     )
     val emptyText = when {
+        mode == QuickPickMode.RecentRuns && recentRuns.isEmpty() -> stringResource(R.string.quick_no_recent_runs)
         mode == QuickPickMode.Files && !files.hasWorkspace -> stringResource(R.string.quick_no_folder)
         mode == QuickPickMode.Files && files.indexing -> null
         mode == QuickPickMode.Symbols && symbols == null -> null
